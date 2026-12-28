@@ -1,0 +1,14 @@
+{
+  "name": "sdd-progress",
+  "displayName": "Autonomous SDD: batch progress",
+  "version": "1.0.0",
+  "description": "A pane and a status line that show how far each task of an /sdd:autopilot batch is.",
+  "author": {
+    "name": "Numan Butt",
+    "url": "https://github.com/numanbtt"
+  },
+  "homepage": "https://github.com/numanbtt/autonomous-sdd",
+  "repository": "https://github.com/numanbtt/autonomous-sdd",
+  "license": "LicenseRef-Proprietary",
+  "types": "./types/index.d.ts"
+}

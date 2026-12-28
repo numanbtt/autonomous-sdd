@@ -1,0 +1,145 @@
+// Built-in rules. A project's .sdd/config.json only holds what differs from this file, so a plugin
+// update brings better defaults without touching any project. `sdd config show` prints the result.
+{
+  "version": 1,
+  "project": "",
+
+  // shared:  the process's documents are committed with the code and reviewed in the same pull request.
+  // private: nothing of the process enters the repository; documents live in .sdd/ (ignored) and are
+  //          kept in ~/.sdd/private/<repo>. Pull requests hold product code only.
+  "docs_mode": "shared",
+
+  "repo": {
+    "remote": "origin",
+    "base_branch": "main",
+    "worktrees_dir": ".claude/worktrees",
+    "branch_pattern": "{type}/{date}/{name}",   // also available: {ticket}
+    "protected": []                              // more branches nobody pushes to directly, besides the stage targets
+  },
+  "host": { "kind": "manual" },                  // github | azure-repos | gitlab | manual
+  "tracker": { "kind": "none" },                 // github-issues | azure-boards | jira | gitlab-issues | none
+
+  // One pull request per stage, in this order. Most repositories have one.
+  // `gate` is what a person must confirm before a later stage is opened.
+  "pr_stages": [
+    { "flag": "", "source": "{branch}", "target": "", "title_prefix": "", "gate": "" }
+  ],
+
+  "commands": {
+    "setup": "",          // installs dependencies in a fresh worktree, e.g. npm ci
+    "check": "",          // everything that must pass before a pull request
+    "build": "",
+    "test": "",
+    "test_one": "",       // one test or file; {} is the filter
+    "smoke": "",          // optional: exercises the running app and is safe for an agent to run
+    "timeout_min": 30
+  },
+
+  "paths": {
+    "prd": "docs/prd.md",
+    "architecture": "docs/architecture.md",
+    "gitrules": "docs/gitrules.md",
+    "precedent": "docs/conventions/precedent.md",
+    "precedent_added": "docs/conventions/precedent-added",
+    "adr": "docs/adr",
+    "features": "docs/features"
+  },
+
+  "commits": {
+    "types": { "feature": "feat", "bug": "fix", "refactor": "refactor", "chore": "chore", "infra": "chore", "docs": "docs", "test": "test" },
+    "scopes": [],
+    "ticket_in_title": true,
+    // What a pull request's title must look like, before the ticket is added. The default is a Conventional Commits subject.
+    "title_pattern": "^(?:feat|fix|hotfix|chore|docs|refactor|test|perf|build|ci|style|revert)(?:\\([\\w ./,-]+\\))?!?: \\S",
+    "title_example": "fix(orders): keep the tax when an order is edited",
+    // Commits of the process's documents. {what} and {ticket} are filled in, for example "{ticket}: {what}".
+    "docs_message": "docs: {what}",
+    "trailer": "",
+    "pr_footer": ""
+  },
+
+  // Files that are tests. They are written separately from the code and never count towards a size cap.
+  "tests": [
+    "**/test/**", "**/tests/**", "**/__tests__/**", "**/spec/**", "**/e2e/**", "**/*.test.*", "**/*.spec.*", "**/test_*.py", "**/*_test.*",
+    "**/*Test.java", "**/*Tests.java", "**/*Test.kt", "**/*Tests.cs", "**/*Test.cs", "**/*.Tests/**", "**/*.Test/**", "**/*Test.php", "**/*_spec.rb", "**/conftest.py"
+  ],
+
+  "size": {
+    // Caps count changed product lines: no tests, no process documents, none of these generated files.
+    "exclude": ["**/package-lock.json", "**/yarn.lock", "**/pnpm-lock.yaml", "**/*.lock", "**/go.sum", "**/packages.lock.json", "**/*.snap", "**/*.min.js", "**/*.Designer.cs", "**/*ModelSnapshot.cs"],
+    "XS": { "files": 3, "lines": 40, "signals": ["typo", "copy change", "label", "text", "config value", "bump version"] },
+    "S": { "files": 8, "lines": 250, "signals": ["bug", "fix", "small", "tweak", "one module", "no API change"] },
+    "M": { "files": 25, "lines": 1200, "signals": ["new endpoint", "new page", "new component", "contract change", "feature"] },
+    "L": { "files": null, "lines": null, "signals": ["schema", "migration", "integration", "several modules", "new runtime dependency"] }
+  },
+
+  "routes": {
+    "XS": { "steps": ["develop", "finish"], "review": [] },
+    "S": { "steps": ["tests", "develop", "review", "finish"], "review": ["code"] },
+    "M": { "steps": ["spec", "design", "tests", "develop", "review", "finish"], "review": ["code", "regression"] },
+    "L": { "steps": ["spec", "design", "tests", "develop", "review", "finish"], "review": ["code", "regression", "security"], "verify_app": true }
+  },
+  "modifiers": {
+    "any_risk": { "min_size": "S", "review": ["security"] },
+    "money": { "review": ["regression"] },
+    "data": { "review": ["regression"] },
+    "refactor": { "min_size": "S", "review": ["code", "regression"] },
+    "infra": { "min_size": "S", "review": ["security"] }
+  },
+
+  // Which files belong to a sensitive area. Setup fills these for the project.
+  "risk_paths": { "auth": [], "money": [], "pii": [], "data": [], "integration": [], "infra": [] },
+
+  // Finds sensitive code outside those files, function by function. `sdd risk --explain` shows the result.
+  // The types and the functions that change something in the `money` and `pii` files above are read automatically; a
+  // function elsewhere that calls one of them, or saves one of those types, counts. Functions starting with a
+  // `read_prefixes` word only read. `shared_files`: big files that mix sensitive and everyday code.
+  // `write_patterns`: how this codebase saves data; `(?P<target>...)` captures the entity, singular or plural, any case.
+  // `extra_types`: sensitive entities declared elsewhere, such as in one schema file. `creates_patterns`: other text
+  // that means "this creates one".
+  "risk_scan": {
+    "shared_files": [],
+    "read_prefixes": ["get", "search", "count", "find", "read", "is", "has", "check", "validate", "build", "generate", "ensure", "to", "list", "fetch", "load", "format", "parse", "calc", "compute", "map", "exists", "query", "select"],
+    "write_patterns": [
+      "\\b(?P<target>\\w+?)(?:Repository|Repo|Dao|Store|Mapper)\\s*\\.\\s*(?:add|save|insert|create|update|upsert|delete|remove|persist|merge)\\w*\\s*\\(",
+      "\\b(?:prisma|db|tx|client)\\.(?P<target>\\w+)\\.(?:create|createMany|update|updateMany|upsert|delete|deleteMany)\\s*\\(",
+      "\\b(?P<target>[A-Z]\\w+)\\.(?:create|bulkCreate|insertMany|updateOne|updateMany|findOneAndUpdate|findByIdAndUpdate|deleteOne|deleteMany|destroy|update|upsert)\\s*\\(",
+      "\\b(?P<target>[A-Z]\\w+)\\.objects(?:\\.\\w+\\([^()]*\\))*\\.(?:create|bulk_create|update|update_or_create|get_or_create|delete)\\s*\\(",
+      "\\b(?P<target>[A-Z]\\w+)::(?:create|insert|updateOrCreate|firstOrCreate|destroy|upsert)\\s*\\(",
+      "(?i)\\b(?:insert\\s+into|update|delete\\s+from)\\s+[\\[\"`]?(?:\\w+[\\]\"`]?\\.[\\[\"`]?)?(?P<target>\\w+)"
+    ],
+    "flags": { "money": { "extra_types": [], "creates_patterns": [] }, "pii": { "extra_types": [], "creates_patterns": [] } }
+  },
+  // Text in added or removed product lines. `strong` sets the flag; `weak` asks the reviewer to decide.
+  "risk_signals": [
+    { "flag": "auth", "level": "strong", "pattern": "\\[AllowAnonymous\\]|@PermitAll|permitAll\\(\\)|@Public\\(\\)|csrf_exempt|skip_before_action\\s+:(?:authenticate|verify)|AllowAny\\b" },
+    { "flag": "auth", "level": "strong", "pattern": "(?i)\\b(?:jwt|jsonwebtoken)\\b.*\\b(?:sign|verify|decode)|\\bValidate(?:Issuer|Audience|Lifetime|IssuerSigningKey)\\b|\\bbcrypt\\b|\\bargon2\\b|PasswordHasher|set_password\\(" },
+    { "flag": "auth", "level": "weak", "pattern": "(?i)\\[Authorize|@Roles\\(|@PreAuthorize|@UseGuards|requireAuth|isAuthenticated|permission|\\bcors\\b|set-cookie|session\\[" },
+    { "flag": "pii", "level": "weak", "pattern": "(?i)\\b(?:ssn|social_?security|date_?of_?birth|passport|national_?id|iban|account_?number|card_?number|cvv)\\b" },
+    { "flag": "data", "level": "strong", "pattern": "(?i)\\b(?:drop|truncate)\\s+(?:table|column|database)\\b|\\balter\\s+table\\b|\\bmigrationBuilder\\.|\\bop\\.(?:drop|alter|add)_|\\bknex\\.schema\\b|\\bDropColumn\\b" },
+    { "flag": "integration", "level": "weak", "pattern": "(?i)\\b(?:stripe|paypal|twilio|sendgrid|salesforce|hubspot|xero|braintree|adyen|plaid)\\b" },
+    { "flag": "infra", "level": "strong", "pattern": "(?i)verify\\s*=\\s*False|rejectUnauthorized\\s*:\\s*false|InsecureSkipVerify|ServerCertificateCustomValidationCallback|NODE_TLS_REJECT_UNAUTHORIZED" }
+  ],
+
+  "autopilot": {
+    // Asked once, before anything is created. Found mid-run: the run stops and says so.
+    "ask_first": [
+      "money: changes how amounts, payments, bills, taxes or allocations are calculated or posted",
+      "auth model: sign-in, sessions, tokens, the permission model or role definitions (not one endpoint's permission attribute)",
+      "data: a migration that transforms, moves or deletes existing rows, or drops or renames a column or table",
+      "contract: removes or renames an endpoint, field, enum value, event or error code that other systems use",
+      "system of record: changes what is written to an external business system, or when",
+      "infra: pipelines, deployment, branch policies or secrets handling",
+      "unclear intent: no description, no matching requirement, and a brief under two sentences"
+    ],
+    "max_fix_attempts": 3,
+    "draft_when_blocking": true,
+    "batch": { "max_parallel": 3, "permission_mode": "auto", "timeout_min": 360, "ignore_overlap_in": [] }
+  },
+
+  // Which model runs which kind of work. "" keeps the session's own model.
+  "models": { "plan": "", "code": "", "tests": "sonnet", "review": "", "finish": "sonnet", "docs": "" },
+
+  // An optional code graph that answers "who uses this?". Off until setup installs the tool.
+  "code_graph": { "enabled": false, "seed": "", "depth": 1, "budget": 2000 }
+}

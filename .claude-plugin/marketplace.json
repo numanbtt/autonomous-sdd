@@ -1,0 +1,21 @@
+{
+  "name": "autonomous-sdd",
+  "description": "From ticket to pull request with Claude Code: spec-driven development that adapts to your codebase",
+  "owner": {
+    "name": "Numan Butt"
+  },
+  "plugins": [
+    {
+      "name": "sdd",
+      "source": "./plugins/sdd",
+      "description": "Takes a ticket to a reviewed pull request, sized to the task, in the style of your codebase. Setup writes the documents and rules a project is missing.",
+      "category": "development"
+    },
+    {
+      "name": "sdd-progress",
+      "source": "./plugins/sdd-progress",
+      "description": "Optional: a pane and a status line that show how far each task of a batch is.",
+      "category": "development"
+    }
+  ]
+}

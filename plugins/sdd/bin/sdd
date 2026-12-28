@@ -1,0 +1,50 @@
+#!/bin/sh
+# Launcher for the SDD command-line tool. Finds a Python 3.8+ and runs lib/main.py with it.
+# Claude Code puts this folder on PATH while the plugin is enabled, so skills just call `sdd ...`.
+self=$0
+while [ -h "$self" ]; do
+  link=$(readlink "$self")
+  case $link in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
+done
+root=$(CDPATH='' cd -- "$(dirname -- "$self")/.." && pwd -P) || exit 2
+
+# Hook calls arrive for every shell command Claude runs. Read the event first and leave at once
+# unless it mentions a tool the gate cares about, so normal commands pay almost nothing.
+hook=
+if [ "${1:-}" = hook ]; then
+  hook=$(cat)
+  case $hook in
+    *'git '*|*git.exe*|*'gh '*|*'az '*|*'glab '*) ;;
+    *) exit 0 ;;
+  esac
+fi
+
+usable() { "$@" -I -c 'import sys; sys.exit(sys.version_info < (3, 8))' </dev/null >/dev/null 2>&1; }
+py=
+if [ -n "${SDD_PYTHON:-}" ] && usable "$SDD_PYTHON"; then py=$SDD_PYTHON
+elif command -v python3 >/dev/null 2>&1 && usable python3; then py=python3
+elif command -v python >/dev/null 2>&1 && usable python; then py=python
+elif command -v py >/dev/null 2>&1 && usable py -3; then py='py -3'
+fi
+if [ -z "$py" ]; then
+  if [ -n "$hook" ]; then
+    # Without Python the gate cannot check anything. Stop only what it exists to check.
+    case $hook in
+      *git*push*|*'pr merge'*|*set-vote*|*'mr merge'*)
+        echo "SDD: Python 3.8+ was not found, so this push or merge cannot be checked. Install Python (or set SDD_PYTHON) and try again." >&2
+        exit 2 ;;
+    esac
+    exit 0
+  fi
+  echo "sdd: Python 3.8 or newer is required and was not found." >&2
+  echo "  Windows: winget install --id Python.Python.3.12 -e --scope user" >&2
+  echo "  macOS:   brew install python    Linux: your package manager's python3" >&2
+  echo "  Or set SDD_PYTHON to the full path of a Python 3.8+." >&2
+  exit 2
+fi
+# $py may be two words (py -3) on Windows; it never contains spaces otherwise unless SDD_PYTHON does.
+if [ "$py" = 'py -3' ]; then set -- -3 -I -B -X utf8 "$root/lib/main.py" "$@"; py=py
+else set -- -I -B -X utf8 "$root/lib/main.py" "$@"
+fi
+if [ -n "$hook" ]; then printf '%s' "$hook" | "$py" "$@"; exit $?; fi
+exec "$py" "$@"

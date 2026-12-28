@@ -36,11 +36,16 @@ def call(repo, tool, args, what):
                    f"sign in again: `sdd connect {tool}` prints the command" if signed_out else "")
 
 
-def isolate(repo, tool, label):
-    """Give this repository its own sign-in folder for a tool. Returns the folder."""
+def isolate(repo, tool, label, host=""):
+    """Give this repository its own sign-in folder for a tool, and let git use the same one here. Returns the folder."""
     folder = sdd_home() / "accounts" / re.sub(r"[^A-Za-z0-9.-]+", "-", label).strip("-").lower() / tool
     folder.mkdir(parents=True, exist_ok=True)
     git(["config", "--local", f"sdd.{tool}ConfigDir", str(folder)], repo.top)
+    if tool in ("gh", "glab") and host:
+        key, quoted = f"credential.https://{host}.helper", folder.as_posix().replace("'", "'\\''")
+        git(["config", "--local", "--unset-all", key], repo.top, check=False)
+        git(["config", "--local", "--add", key, ""], repo.top)          # an empty entry: forget this machine's own helper
+        git(["config", "--local", "--add", key, f"!{VARIABLE[tool]}='{quoted}' {tool} auth git-credential"], repo.top)
     return folder
 
 
@@ -49,12 +54,18 @@ def cmd_connect(a):
     repo = Repo()
     if a.tool not in VARIABLE:
         raise SddError(f"connect one of: {', '.join(VARIABLE)}")
+    host = a.host or {"gh": "github.com", "glab": "gitlab.com"}.get(a.tool, "")
     if a.isolate:
         url = git(["remote", "get-url", "origin"], repo.top, check=False) or repo.main.name
         label = re.sub(r"^\w+://(?:[^@/]*@)?|^[^@/\s]+@|\.git$", "", url)
-        say(f"this repository now has its own {a.tool} sign-in folder: {isolate(repo, a.tool, label)}")
+        say(f"this repository now has its own {a.tool} sign-in folder: {isolate(repo, a.tool, label, host)}")
+        if re.match(r"ssh://|[^@/\s]+@[^/]+:", url):
+            say("note: the remote uses ssh, so git push signs in with this machine's ssh key, not with this account")
+        elif a.tool == "az":
+            say("note: git itself signs in per organisation, through the Git Credential Manager")
+        else:
+            say("git fetch and git push in this repository use it too")
     own = git(["config", "--get", f"sdd.{a.tool}ConfigDir"], repo.top, check=False)
-    host = a.host or {"gh": "github.com", "glab": "gitlab.com"}.get(a.tool, "")
     cmd = SIGN_IN[a.tool].replace("{host}", host)
     say("Ask the person to run this in their own terminal (or after `!` in Claude Code); it opens a browser:")
     say(f"  {VARIABLE[a.tool]}=\"{own}\" {cmd}" if own else f"  {cmd}")

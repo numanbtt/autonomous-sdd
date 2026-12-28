@@ -33,7 +33,7 @@ def upcoming(repo, t):
         if review.missing(repo, t):            # code changed after everything was done: reviewers' comments, answered decisions
             return reviewing(repo, t, "review")
         if not check.is_green(repo):
-            return {"state": "check", "step": "", "agents": [], "then": "The code changed since the last full check. Run: sdd check, then sdd next"}
+            return {"state": "check", "step": "", "agents": [], "then": "The code changed since the last full check. Run: sdd check. When it is green: sdd next. When it stays red: sdd step redo develop, then sdd next"}
         if not t["prs"]:
             return {"state": "open-pr", "step": "", "agents": [], "then": "Every step is done. Open the pull request yourself, in this conversation: sdd pr open"}
         stages = repo.cfg["pr_stages"]

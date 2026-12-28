@@ -1,4 +1,5 @@
 """A throwaway project with its own remote, and stand-ins for gh, az and glab."""
+import io
 import json
 import os
 import shutil
@@ -136,12 +137,38 @@ class Lab(unittest.TestCase):
             raise AssertionError(f"git {' '.join(args)}: {r.stdout}")
         return r.stdout.strip()
 
-    def sdd(self, *args, cwd=None, stdin=None, code=0, env=None):
-        """Run the tool; `code` is the exit code it must return. Returns everything it printed."""
-        r = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(PLUGIN / "lib" / "main.py"), *args], cwd=str(cwd or self.app), env={**self.env, **(env or {})},
-                           input=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
-        self.assertEqual(r.returncode, code, f"sdd {' '.join(args)} → {r.returncode}\n{r.stdout}")
-        return r.stdout
+    def sdd(self, *args, cwd=None, stdin=None, code=0, env=None, spawn=False):
+        """Run the tool; `code` is the exit code it must return. Returns everything it printed.
+        In this process, which is much quicker; with spawn=True (or SDD_TEST_SPAWN=1) as a program of its own, like in real life."""
+        env, cwd = {**self.env, **(env or {})}, str(cwd or self.app)
+        if spawn or os.environ.get("SDD_TEST_SPAWN"):
+            r = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(PLUGIN / "lib" / "main.py"), *args], cwd=cwd, env=env,
+                               input=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
+            got, out = r.returncode, r.stdout
+        else:
+            got, out = self.inside(args, cwd, env, stdin)
+        self.assertEqual(got, code, f"sdd {' '.join(args)} → {got}\n{out}")
+        return out
+
+    @staticmethod
+    def inside(args, cwd, env, stdin):
+        from sdd.cli import main
+        before, folder, streams, out = dict(os.environ), os.getcwd(), (sys.stdin, sys.stdout, sys.stderr), io.StringIO()
+        try:
+            os.environ.clear()
+            os.environ.update(env)
+            os.chdir(cwd)
+            sys.stdin, sys.stdout, sys.stderr = io.StringIO(stdin or ""), out, out
+            try:
+                got = main(list(args))
+            except SystemExit as e:
+                got = e.code
+        finally:
+            sys.stdin, sys.stdout, sys.stderr = streams
+            os.chdir(folder)
+            os.environ.clear()
+            os.environ.update(before)
+        return got or 0, out.getvalue()
 
     def files(self, files, root=None):
         for rel, text in files.items():
@@ -173,10 +200,9 @@ class Lab(unittest.TestCase):
     def hook(self, command, cwd=None):
         """The guard's answer to a shell command: '' when it lets it pass."""
         event = json.dumps({"cwd": str(cwd or self.app), "tool_name": "Bash", "tool_input": {"command": command}})
-        r = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(PLUGIN / "lib" / "main.py"), "hook", "pre-tool"], cwd=str(self.tmp), env=self.env, input=event,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")
-        self.assertIn(r.returncode, (0, 2), r.stdout)
-        return r.stdout if r.returncode == 2 else ""
+        got, out = self.inside(["hook", "pre-tool"], str(self.tmp), self.env, event)
+        self.assertIn(got, (0, 2), out)
+        return out if got == 2 else ""
 
     # ---- a task, step by step
     def new_task(self, *args, title="Refuse empty orders", kind="bug", size="S"):

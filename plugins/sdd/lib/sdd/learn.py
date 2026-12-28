@@ -139,25 +139,25 @@ def cmd_stats(a):
         found = True
         say("- " + text)
     under = [r for r in rows if order.index(r["predicted"]["size"]) < order.index(r["actual"]["size"])]
-    if len(under) >= 2:
+    if len(under) >= 3:
         signal(f"size guessed too small in {len(under)} of {len(rows)}: {', '.join(r['task'] for r in under)} → add signals to the bigger size, or tighten a cap")
     surprise = defaultdict(list)
     for r in rows:
         for f in set(r["actual"]["risk"]) - set(r["predicted"]["risk"]):
             surprise[f].append(r["task"])
     for f, names in surprise.items():
-        if len(names) >= 2:
+        if len(names) >= 3:
             signal(f"risk {f} was only found while building in {', '.join(names)} → add its paths or words to risk_paths.{f}")
     for route in ("S", "M"):
         got = [r for r in rows if r["route"] == route]
         serious = [r for r in got if any(f["severity"] in ("critical", "high") and f["outcome"] == "fixed" for f in r["findings"])]
-        if len(serious) >= 2:
+        if len(serious) >= 3:
             signal(f"review caught serious problems in {len(serious)} of {len(got)} {route} tasks → that review earns its place; consider the regression review on {route}")
         if len(got) >= 6 and not any(r["findings"] for r in got):
             signal(f"{len(got)} {route} tasks and not one finding → plant a known bug in a scratch branch and check that the reviewers see it before trusting the silence")
     for step in ("spec", "design"):
         many = [r["task"] for r in rows if r["revisions"].get(step, 0) > 2]
-        if len(many) >= 2:
+        if len(many) >= 3:
             signal(f"{step} needed more than two rounds in {', '.join(many)} → its template misses something people keep asking for")
     titles = defaultdict(set)
     for r in rows:

@@ -232,7 +232,8 @@ def detect(repo):
     biggest = []
     for f in code:
         try:
-            n = sum(1 for _ in open(repo.top / f, "rb"))
+            with open(repo.top / f, "rb") as fh:
+                n = sum(1 for _ in fh)
         except OSError:
             continue
         lines[for_path(f).name] += n

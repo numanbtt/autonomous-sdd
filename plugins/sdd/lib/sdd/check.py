@@ -14,7 +14,7 @@ import time
 from collections import Counter
 
 from .config import command
-from .core import RULE, SddError, Repo, dump_json, git, load_json, matcher, now, say
+from .core import RULE, SddError, Repo, dump_json, git, load_json, matcher, now, only_one, read, say
 from .tree import fingerprint
 
 BASELINE = ".sdd/baseline.json"
@@ -141,7 +141,7 @@ def prepare(repo, top=None, force=False):
         except OSError:
             continue
     stamp = os.path.join(gitdir, "sdd-prepared")
-    if not force and os.path.isfile(stamp) and open(stamp).read() == h.hexdigest():
+    if not force and read(stamp, default="") == h.hexdigest():
         return ""
     log = os.path.join(gitdir, "sdd-setup.log")
     rc = execute(cmd, top, log, repo.cfg["commands"]["timeout_min"] * 60)
@@ -222,29 +222,41 @@ def check(repo, ref=None, force=False):
 
 
 def record_baseline(repo):
-    """On untouched base code whose check is red: remember exactly what fails, so later work is judged on new failures only."""
-    base, ours = repo.base_ref(), [".gitignore", ".gitattributes", ".claude/settings.json"]  # setup itself changes these
-    if fingerprint(repo, ignore=ours) != fingerprint(repo, base, ours):
-        raise SddError(f"the product code here differs from {base}; a baseline describes the untouched base branch only", RULE)
-    note = prepare(repo)
-    if note:
-        say(note)
-    log = str(repo.gitdir / "sdd-check.log")
-    rc = execute(command(repo.cfg, "check"), repo.top, log, repo.cfg["commands"]["timeout_min"] * 60)
+    """Remember exactly what fails without us, so later work is judged on new failures only. Runs on the untouched base:
+    right here during setup, in a temporary folder when this one already holds changes."""
+    ours = [".gitignore", ".gitattributes", ".claude/settings.json"]  # setup itself changes these
+    base = repo.merge_base()
+    clean = fingerprint(repo, ignore=ours) == fingerprint(repo, base, ours)
+    top, temp = repo.top, None
+    if not clean:
+        temp = tempfile.mkdtemp(prefix="sdd-check-")
+        git(["worktree", "add", "--quiet", "--detach", temp, base], repo.top)
+        top = temp
+        say("this folder holds changes, so the untouched base branch is checked in a temporary one")
+    try:
+        note = prepare(repo, top)
+        if note:
+            say(note)
+        log = str(repo.gitdir / "sdd-check.log")
+        rc = execute(command(repo.cfg, "check"), top, log, repo.cfg["commands"]["timeout_min"] * 60)
+        short, full = tail(log)
+    finally:
+        if temp:
+            git(["worktree", "remove", "--force", temp], repo.top, check=False)
+            shutil.rmtree(temp, ignore_errors=True)
     if rc == 0:
         if (repo.top / BASELINE).is_file():
             os.unlink(str(repo.top / BASELINE))
-        dump_json(stamp_path(repo, fingerprint(repo)), {"at": now(), "seconds": 0, "command": command(repo.cfg, "check"), "known_failures": []})
-        say("check GREEN on the base branch: no baseline needed")
+        if clean:
+            dump_json(stamp_path(repo, fingerprint(repo)), {"at": now(), "seconds": 0, "command": command(repo.cfg, "check"), "known_failures": []})
+        say("check GREEN on the base branch: no baseline needed" + ("" if clean else ", so what fails here comes from the changes here"))
         return 0
-    short, full = tail(log)
     ids, total = failures(full)
     if rc is None or not ids or total > len(ids):
         say(f"the check is red on the base branch and its failures can't be told apart (found {len(ids)}, the tool reports {total}).")
         say("Choose a check command that passes there, or fix the base first. Last output:\n" + short)
         return RULE
-    dump_json(repo.top / BASELINE, {"recorded": now(), "base": repo.git("rev-parse", base), "failures": sorted(ids),
-                                     "noise": sorted(suspects(full))[:1000]})
+    dump_json(repo.top / BASELINE, {"recorded": now(), "base": base, "failures": sorted(ids), "noise": sorted(suspects(full))[:1000]})
     say(f"baseline recorded in {BASELINE}: {len(ids)} failure(s) that exist without us")
     for i in sorted(ids):
         say(f"  {i}")
@@ -287,4 +299,11 @@ def cmd_run(a):
     for i in sorted(ids)[:30]:
         say(f"failed: {i}")
     say(f"{a.key}: " + ("ok" if rc == 0 else "timed out" if rc is None else f"exit {rc}"))
+    if a.key == "smoke" and rc == 0:
+        from . import task
+        with only_one(repo.gitdir / "sdd-state.lock"):
+            t = task.current(repo, required=False)
+            if t:
+                t["notes"]["smoke"] = f"`{cmd}`"
+                task.save(repo, t)
     return 0 if rc == 0 else RULE

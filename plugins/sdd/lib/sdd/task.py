@@ -12,7 +12,7 @@ import shutil
 from pathlib import Path
 
 from . import config, store
-from .core import (PLUGIN_ROOT, RULE, Repo, SddError, dump_json, exclusive, git, load_json, natural, now, read, run, say, slug, today, write)
+from .core import (PLUGIN_ROOT, RULE, Repo, SddError, dump_json, exclusive, git, load_json, natural, now, parse_json, read, run, say, slug, today, write)
 
 STATE, NOTES = "task.json", "task.md"
 BEGIN, END = "<!-- sdd:state (generated; change it with `sdd` commands) -->", "<!-- sdd:end -->"
@@ -98,6 +98,8 @@ def summary(t):
             ("Type · size · route", f"{t['type']} · {t['size']} · {t['route']}" + (f" ({t['override']})" if t.get("override") else "")),
             ("Risk", ", ".join(t["risk"]) or "none"), ("Reviews", ", ".join(t["reviews"]) or "none"),
             ("Branch", f"`{t['branch']}` from `{t['base']}`"), ("Mode", t["mode"] + (f", batch {t['batch']}" if t.get("batch") else ""))]
+    if t["approved"]:
+        rows.append(("Approved by a person", "; ".join(t["approved"])))
     if t["tickets"]:
         rows.insert(0, ("Ticket", "; ".join(f"[{k['key']}]({k['url']}) {k['title']}" if k.get("url") else f"{k['key']} {k['title']}" for k in t["tickets"])))
     out = ["| | |", "|---|---|"] + [f"| {k} | {cell(v)} |" for k, v in rows]
@@ -149,21 +151,12 @@ def create(repo, a):
     """New branch and worktree from the freshly fetched base, with the task folder in it."""
     if repo.linked:
         raise SddError("this folder is already a worktree", hint=f"start new tasks from {repo.main}")
-    remote = None
-    if config.exists(repo):
-        cfg = repo.cfg
-        remote = cfg["repo"]["remote"]
-    base = a.base
-    if not config.exists(repo):
-        # The main checkout may sit on a branch without the config; read it from the base branch then.
-        guess = git(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], repo.top, check=False) or "origin/main"
-        text = git(["show", f"{base or guess}:{config.CONFIG}"], repo.top, check=False)
-        if text is None:
-            raise SddError("this repository is not set up for SDD, or the setup pull request isn't merged yet", hint="run /sdd:setup, then merge its pull request")
-        write(repo.state / "config-from-base.json", text)
-        cfg = config.normalise(config.merge(config.defaults(), load_json(repo.state / "config-from-base.json")))
-        repo._cfg = cfg
-        remote = cfg["repo"]["remote"]
+    if a.base and not config.exists(repo):      # stacked on a branch that isn't merged yet, such as the setup
+        text = git(["show", f"{a.base}:{config.CONFIG}"], repo.top, check=False)
+        if text:
+            repo._cfg = config.normalise(config.merge(config.defaults(), parse_json(text, config.CONFIG)))
+    cfg, base = repo.cfg, a.base
+    remote = cfg["repo"]["remote"]
     base = base or f"{remote}/{cfg['repo']['base_branch']}"
     if base.startswith(remote + "/") and not a.offline:
         r = run(["git", "fetch", "--quiet", remote, base[len(remote) + 1:]], cwd=repo.top, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))

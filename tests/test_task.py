@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import subprocess
 import threading
 import unittest
 
@@ -54,14 +55,14 @@ class Walk(Lab):
         self.commit("fix(orders): refuse an empty order", cwd=self.wt)
         self.s("check")
 
-    def answer(self, kind, findings=(), verdict="intended"):
+    def answer(self, kind, findings=(), verdict="intended", spawn=False):
         """A complete review, built from what the brief asks for."""
-        brief = self.s("review", "brief", "--kind", kind)
+        brief = self.s("review", "brief", "--kind", kind, spawn=spawn)
         ids = re.findall(r"^([RET]\d+) \S+:\d+", brief, re.M)
         data = {"summary": "Read the whole change and the code around it; it does what it says.", "findings": list(findings), "checked": ["who may call checkout"],
                 "ac": {a: {"covered": True, "by": "tests/test_orders.py: test_empty_order_is_refused"} for a in re.findall(r"^  (AC\d+):", brief, re.M)},
                 "ledger": {i: {"verdict": verdict, "note": "AC1 asks for exactly this new refusal"} for i in ids}}
-        return self.s("review", "submit", "--kind", kind, stdin="Here it is:\n```json\n" + json.dumps(data) + "\n```")
+        return self.s("review", "submit", "--kind", kind, stdin="Here it is:\n```json\n" + json.dumps(data) + "\n```", spawn=spawn)
 
     def reviews(self):
         for kind in self.state()["reviews"]:
@@ -148,11 +149,14 @@ class Life(Walk):
         self.whole()
         self.s("decide", "--question", "Refuse or warn?", "--decision", "Refuse", "--if-wrong", "checkout()")      # no source named: blocking
         self.s("decide", "--question", "Error type?", "--decision", "ValueError", "--basis", "precedent § 4", "--confidence", "high")
+        self.s("task", "approve", "--why", "money: refuse, don't recalculate")
+        self.assertIn("| Approved by a person | money: refuse", self.s("task", "show"))
         out = self.s("pr", "open")
         self.assertIn("(draft)", out)
         pr = self.server()["prs"][0]
         self.assertTrue(pr["draft"])
         self.assertIn("**Blocking.** Refuse or warn?", pr["body"])
+        self.assertIn("| ValueError | precedent § 4 |", pr["body"])
         self.assertIn("#1", self.s("pr", "publish", code=1))
         self.s("decide", "--resolve", "1", "--decision", "yes, refuse")
         self.s("save", "-m", "docs: resolved")
@@ -318,7 +322,7 @@ class Gates(Walk):
 
         def one(k):
             try:
-                self.answer(k)
+                self.answer(k, spawn=True)
             except AssertionError as e:
                 errors.append(e)
         jobs = [threading.Thread(target=one, args=(k,)) for k in kinds]
@@ -455,8 +459,30 @@ class BaseMoves(Walk):
         self.edit("shop/orders.py", "    total = order_total(order_id)\n", "    total = order_total(order_id) or 0\n")
         self.commit("fix: same place")
         self.git("push", "-q", "origin", "main")
-        self.assertIn("conflicts with this branch in: shop/orders.py", self.s("pr", "open", code=1))
+        out = self.s("pr", "open", code=1)
+        self.assertIn("conflicts with this branch in: shop/orders.py", out)
+        self.assertIn("develop step is open again", out)
         self.assertEqual(self.git("status", "--porcelain", cwd=self.wt), "")
+        self.assertIn("sdd guide develop", self.s("next"))                       # somebody takes care of it
+        self.git("fetch", "-q", cwd=self.wt)
+        subprocess.run(["git", "merge", "-q", "origin/main"], cwd=str(self.wt), env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        text = (self.wt / "shop/orders.py").read_text(encoding="utf-8")
+        self.files({"shop/orders.py": re.sub(r"<<<<<<< .*?\n(.*?)=======\n.*?>>>>>>> .*?\n", r"\1", text, flags=re.S)}, root=self.wt)
+        self.commit("merge: main", cwd=self.wt)
+        self.s("check")
+        self.s("step", "done", "develop")
+        self.assertIn("sdd pr open", self.s("next"))
+        self.s("pr", "open")
+
+    def test_a_check_that_turns_red_with_the_new_base_goes_back_to_the_builder(self):
+        self.whole()
+        self.files({"tests/test_new.py": "import unittest\nfrom shop import orders\n\n\nclass New(unittest.TestCase):\n    def test_no_refusal(self):\n        orders.ORDERS['z'] = []\n        orders.checkout.__wrapped__\n"})
+        self.commit("test: something the new code breaks")
+        self.git("push", "-q", "origin", "main")
+        out = self.s("pr", "open", code=1)
+        self.assertIn("check RED", out)
+        self.assertIn("develop step is open again", out)
+        self.assertIn("sdd guide develop", self.s("next"))
 
     def test_a_requirement_changed_by_somebody_else_is_noticed(self):
         self.start("--risk", "money")
@@ -502,6 +528,7 @@ class Stages(Walk):
         prs = self.server()["prs"]
         self.assertEqual((prs[1]["sourceRefName"], prs[1]["targetRefName"]), (f"refs/heads/{branch}", "refs/heads/main"))
         self.assertIn("staging: https://dev.azure.com", prs[1]["description"])
+        self.assertIn("On the pull request into main", self.s("pr", "comments", "--all"))
         self.assertNotIn("unreleased", self.git("ls-tree", "-r", "--name-only", f"origin/{branch}", cwd=self.wt))
         self.assertIn("The pull request is open", self.s("next"))
         self.assertIn("Eve 2030-02-01 on shop/orders.py:4:\n   why?", self.s("pr", "comments"))

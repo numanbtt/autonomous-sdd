@@ -178,7 +178,7 @@ def scan(repo, base=None, ref=None):
 
     where = {f: matcher(g) for f, g in cfg["risk_paths"].items() if g}
     for path in every:
-        if OWN_LIMITS(path):  # an agent must never widen its own permissions unnoticed
+        if OWN_LIMITS(path) and (path != ".sdd/config.json" or changed):  # an agent must never widen its own permissions unnoticed
             flags.add("infra")
             findings.append(f"path infra: {path} (what agents may do here)")
     for path, c in sorted(changed.items()):

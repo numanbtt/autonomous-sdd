@@ -6,7 +6,7 @@ import os
 import re
 import sys
 
-from .core import PLUGIN_ROOT, SddError, Repo, dump_json, load_json, matcher, say
+from .core import PLUGIN_ROOT, SddError, Repo, dump_json, load_json, matcher, parse_json, run, say
 
 CONFIG = ".sdd/config.json"
 SIZES = ("XS", "S", "M", "L")
@@ -37,11 +37,32 @@ def exists(repo: Repo):
 
 def load(repo: Repo):
     path = repo.top / CONFIG
-    if not path.is_file():
-        raise SddError(f"this repository is not set up for SDD ({CONFIG} not found on this branch)",
+    if path.is_file():
+        return normalise(merge(defaults(), load_json(path)))
+    text = on_base(repo)[1]
+    if text is None:
+        raise SddError(f"this repository is not set up for SDD ({CONFIG} is neither here nor on the main branch)",
                        hint="run /sdd:setup; if setup is done but its pull request isn't merged yet, merge that first")
-    cfg = merge(defaults(), load_json(path))
-    return normalise(cfg)
+    return normalise(merge(defaults(), parse_json(text, CONFIG)))
+
+
+def on_base(repo: Repo):
+    """(branch, text of the config there) from the main branch on the server, for a checkout that doesn't have it (yet).
+    The text is None when it isn't there either."""
+    remotes = (repo.git("remote", check=False) or "").split()
+    remote = "origin" if "origin" in remotes else (remotes or [""])[0]
+    if not remote:
+        return "", None
+    head = repo.git("symbolic-ref", "--short", f"refs/remotes/{remote}/HEAD", check=False)
+    refs = [head] if head else [f"{remote}/{b}" for b in ("main", "master") if repo.git("rev-parse", "--verify", "--quiet", f"{remote}/{b}", check=False)]
+    for fresh in (False, True):
+        for ref in refs:
+            if fresh:
+                run(["git", "fetch", "--quiet", remote, ref[len(remote) + 1:]], cwd=repo.top, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"), timeout=60)
+            text = repo.git("show", f"{ref}:{CONFIG}", check=False)
+            if text is not None:
+                return ref, text
+    return (refs or [""])[0], None
 
 
 def normalise(cfg):

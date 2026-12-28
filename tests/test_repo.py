@@ -69,7 +69,11 @@ class Baseline(Lab):
 
     def test_a_baseline_describes_the_base_branch_only(self):
         self.edit("shop/orders.py", "price * qty", "price + qty")
-        self.assertIn("untouched base branch only", self.sdd("check", "--baseline", code=1))
+        out = self.sdd("check", "--baseline")
+        self.assertIn("in a temporary one", out)
+        self.assertIn("baseline recorded in .sdd/baseline.json: 1 failure(s)", out)
+        self.assertNotIn("test_total", out)
+        self.assertIn("failed: test_total", self.sdd("check", code=1))        # what we broke is still ours
 
 
 class Risk(Lab):
@@ -187,7 +191,7 @@ class Documents(Lab):
 class Detecting(Lab):
     setup = False
     extra = {"package.json": json.dumps({"scripts": {"test": "vitest run", "lint": "eslint .", "typecheck": "tsc", "build": "vite build"}, "devDependencies": {"vitest": "1"}}), "pnpm-lock.yaml": "",
-             "src/auth/login.ts": "export function login() {}\n", "src/userProfile.ts": "export const x = 1\n", ".github/workflows/ci.yml": "", "ARCHITECTURE.md": "# A\n", ".env": "SECRET=1\n"}
+             "src/auth/login.ts": "export function login() {}\n", "src/userProfile.ts": "export const x = 1\n", ".github/workflows/ci.yml": "", "ARCHITECTURE.md": "# A\n" + "It is built like this.\n" * 30, "docs/requirements.md": "# Wishes\n\nIt should be nice.\n", "docs/coding-standards.md": "Use tabs.\n", ".env": "SECRET=1\n"}
 
     def test_facts(self):
         self.git("commit", "-q", "--allow-empty", "-m", "docs: SHOP-1 a")
@@ -207,13 +211,35 @@ class Detecting(Lab):
         wt = self.app / ".claude/worktrees/sdd-setup"
         self.assertIn("chore/2030-01-31/sdd-setup", out)
         self.assertEqual(self.git("status", "--porcelain"), "")
-        self.assertIn('"architecture": "ARCHITECTURE.md"', (wt / ".sdd/config.json").read_text(encoding="utf-8"))
+        text = (wt / ".sdd/config.json").read_text(encoding="utf-8")
+        self.assertIn('"architecture": "ARCHITECTURE.md"', text)
+        self.assertIn("can't do the job as they are (no ids, no evidence): docs/requirements.md, docs/coding-standards.md", text)
+        self.assertNotIn('"prd"', text)
         self.sdd("config", "check", cwd=wt)
         self.assertIn("CLAUDE.md", self.sdd("init", "apply", cwd=wt))
         self.assertIn("nothing to update", self.sdd("init", "apply", cwd=wt))
         s = json.loads((wt / ".claude/settings.json").read_text(encoding="utf-8"))["permissions"]
         self.assertIn("Bash(pnpm lint *)", s["allow"])
         self.assertIn("Bash(git push * main)", s["deny"])
+
+    def test_a_checkout_that_is_behind_is_told_so_and_keeps_the_rules(self):
+        self.files({".sdd/config.json": json.dumps(config())})
+        self.git("checkout", "-q", "-b", "setup")
+        self.commit("chore: rules")
+        self.git("push", "-q", "origin", "setup:main")
+        self.git("checkout", "-q", "main")                                   # merged on the server, not pulled here
+        self.git("update-ref", "refs/remotes/origin/main", "main")
+        self.assertIn("set up already: its rules are on origin/main", self.sdd("init", "start", code=1))
+        self.assertIn("Run: git pull", self.sdd("init", "status", code=1))
+        self.assertIn("read from origin/main", self.sdd("doctor"))
+        self.assertIn("Ticket 7", self.sdd("ticket", "show", "#7"))           # work goes on without it
+        self.assertTrue(self.new_task("--ticket", "#7").is_dir())
+
+    def test_other_long_lived_branches_are_protected_from_the_start(self):
+        self.git("push", "-q", "origin", "main:staging")
+        self.sdd("init", "start")
+        wt = self.app / ".claude/worktrees/sdd-setup"
+        self.assertEqual(json.loads(self.sdd("config", "get", "repo.protected", cwd=wt)), ["staging"])
 
     def test_existing_settings_and_notes_survive(self):
         self.files({".claude/settings.json": '{"model": "opus", "permissions": {"allow": ["Bash(ls)"]}}', "CLAUDE.md": "# Mine\n\nKeep me.\n", ".sdd/config.json": json.dumps(config())})

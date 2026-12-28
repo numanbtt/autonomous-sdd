@@ -225,7 +225,7 @@ def cmd_ticket(a):
         say(f"{d['key']} saved")
         return 0
     if not a.keys:
-        raise SddError("usage: sdd ticket show KEY [KEY ...]")
+        raise SddError("usage: sdd ticket show KEY [KEY ...]", hint="put ids with # in quotes, or the shell takes them for a comment: sdd ticket show \"#12\"")
     bad = 0
     for k in a.keys:
         try:

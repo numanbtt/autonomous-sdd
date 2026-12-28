@@ -1,6 +1,7 @@
 """Several tasks side by side, and whether this machine is ready."""
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import time
@@ -72,6 +73,26 @@ class Machine(Lab):
         self.assertIn("gh auth login", out)
         folder = self.git("config", "--local", "sdd.ghConfigDir")
         self.assertIn(str(self.tmp / "home"), folder)
+        self.sdd("connect", "gh", "--isolate")                                # again: no second entry
+        self.assertEqual(self.git("config", "--local", "--get-all", "credential.https://github.com.helper").count("git-credential"), 1)
+        r = subprocess.run(["git", "credential", "fill"], cwd=str(self.app), env=self.env, input="protocol=https\nhost=github.com\n\n", stdout=subprocess.PIPE, encoding="utf-8")
+        self.assertIn(f"password=token-of-{Path(folder).as_posix()}", r.stdout)     # git uses this repository's account, not the machine's
+
+
+class Launchers(Lab):
+    """The commands the way Claude Code starts them."""
+
+    def test_the_command_and_the_hook(self):
+        exe = [str(PLUGIN / "bin" / "sdd.cmd")] if os.name == "nt" else ["sh", str(PLUGIN / "bin" / "sdd")]
+        run = lambda args, text="": subprocess.run([*exe, *args], cwd=str(self.app), env=self.env, input=text, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8")  # noqa: E731
+        self.assertIn("1.", run(["--version"]).stdout)
+        r = run(["config", "get", "host.kind", "commits.title_example"])
+        self.assertEqual(r.stdout.replace("\r", ""), "github\nfix(orders): keep the tax when an order is edited\n")
+        self.assertEqual(run(["step", "done", "develop"]).returncode, 2)
+        event = lambda c: json.dumps({"cwd": str(self.app), "tool_input": {"command": c}})  # noqa: E731
+        self.assertEqual((run(["hook", "pre-tool"], event("ls -la")).returncode, run(["hook", "pre-tool"], event("git status")).returncode), (0, 0))
+        r = run(["hook", "pre-tool"], event("git push origin main"))
+        self.assertEqual((r.returncode, "nobody pushes straight to main" in r.stdout), (2, True))
 
 
 class Everything(unittest.TestCase):

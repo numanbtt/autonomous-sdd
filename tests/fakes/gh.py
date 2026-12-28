@@ -7,6 +7,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import from_file, save, start  # noqa: E402
 
 s, a = start("gh")
+if a[:2] == ["auth", "git-credential"]:
+    if a[2] == "get":
+        print("username=octo\npassword=token-of-" + os.environ.get("GH_CONFIG_DIR", "the machine").replace("\\", "/"))
+    sys.exit(0)
 if a[:2] == ["pr", "ready"]:
     next(p for p in s["prs"] if str(p["number"]) == a[2])["draft"] = False
     save(s)

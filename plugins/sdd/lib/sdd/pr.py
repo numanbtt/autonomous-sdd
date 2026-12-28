@@ -96,8 +96,8 @@ def compose(repo, t, stage, host):
     open_ = task.open_decisions(t)
     if open_:
         open_.sort(key=lambda d: not d["blocking"])
-        rows = [(d["id"], ("**Blocking.** " if d["blocking"] else "") + d["question"], d["decision"], d["if_wrong"] or "–") for d in open_]
-        blocks.append((1, "Decisions that need your eyes", "Made without a person while building this.\n\n" + table(("#", "Question", "What was decided", "If wrong, change"), rows)))
+        rows = [(d["id"], ("**Blocking.** " if d["blocking"] else "") + d["question"], d["decision"], d["basis"], d["if_wrong"] or "–") for d in open_]
+        blocks.append((1, "Decisions that need your eyes", "Made without a person while building this.\n\n" + table(("#", "Question", "What was decided", "Based on", "If wrong, change"), rows)))
     rules = rule_changes(repo, repo.merge_base())
     if rules:
         blocks.append((1, "This changes the rules it was checked by", "Please look at these first.\n\n" + "\n".join("- " + r for r in rules)))
@@ -180,7 +180,7 @@ def update_from_base(repo, t):
         files = repo.git("diff", "--name-only", "--diff-filter=U", check=False) or ""
         git(["merge", "--abort"], repo.top, check=False)
         raise SddError(f"{base} moved on and conflicts with this branch in: {', '.join(files.split()) or r.stderr.strip()}", RULE,
-                       f"run `git merge {base}`, resolve the files, commit, then `sdd check` and try again")
+                       f"git merge {base}, resolve the files, commit, sdd check")
     say(f"merged {base} into {t['branch']}")
     return True
 
@@ -232,8 +232,19 @@ def open_pr(repo, t, flag="", confirmed="", dry=False):
     if not dry:
         host.account()
     task.clean_product(repo)
-    if not dry and update_from_base(repo, t):
-        check.check(repo)
+    if not dry and t["steps"]["finish"] == "done":
+        try:
+            if update_from_base(repo, t):
+                check.check(repo)
+        except SddError as e:
+            if e.code != RULE or "could not fetch" in str(e):
+                raise
+            t["steps"]["develop"] = "todo"
+            t["log"].append({"at": task.now(), "step": "pr", "what": "the base branch moved on: " + str(e).split("\n")[0][:200]})
+            task.save(repo, t)
+            store.save(repo, f"{t['name']}: the base branch moved on", t)
+            e.hint = "the develop step is open again for this. Next: sdd next"
+            raise
     problems = ready_problems(repo, t)
     if problems:
         raise SddError("not ready for a pull request:\n" + "\n".join("  - " + p for p in problems), RULE)
@@ -273,6 +284,15 @@ def open_pr(repo, t, flag="", confirmed="", dry=False):
     return pr
 
 
+def unanswered(host, p, every=False):
+    """(comments nobody answered yet, how many were answered before)"""
+    rows = host.comments(p)
+    since = max((c["at"] for c in rows if ANSWER in c["text"]), default="")
+    theirs = [c for c in rows if ANSWER not in c["text"]]
+    new = [c for c in theirs if every or c["at"] > since]
+    return new, len(theirs) - len(new)
+
+
 def cmd_pr(a):
     repo = Repo()
     t = task.current(repo, a.name)
@@ -300,12 +320,11 @@ def cmd_pr(a):
         host = hosts.for_repo(repo)
         n = old = 0
         for p in t["prs"]:
-            rows = host.comments(p)
-            answered = max((c["at"] for c in rows if ANSWER in c["text"]), default="")
-            for c in rows:
-                if ANSWER in c["text"] or c["at"] <= answered and not a.all:
-                    old += ANSWER not in c["text"]
-                    continue
+            new, answered = unanswered(host, p, a.all)
+            old += answered
+            if new and len(t["prs"]) > 1:
+                say(f"On the pull request into {p['target']} ({p['url']}):")
+            for c in new:
                 n += 1
                 say(f"{n}. {c['by']} {c['at'][:10]}{' on ' + c['where'] if c['where'] else ''}:\n   " + c["text"].strip().replace("\n", "\n   "))
         if old:
@@ -316,8 +335,11 @@ def cmd_pr(a):
         text = read(a.file).strip() if a.file else ""
         if not text or not t["prs"]:
             raise SddError("usage: sdd pr answer --file <text>, for a task with an open pull request")
-        hosts.for_repo(repo).answer(t["prs"][-1], text + "\n\n" + ANSWER)
-        say(f"answered on {t['prs'][-1]['url']}")
+        host = hosts.for_repo(repo)
+        waiting = [p for p in t["prs"] if len(t["prs"]) > 1 and unanswered(host, p)[0]] or t["prs"][-1:]
+        for p in waiting:                 # each pull request with open comments gets the answer
+            host.answer(p, text + "\n\n" + ANSWER)
+            say(f"answered on {p['url']}")
         return 0
     for p in t["prs"]:
         say(f"{p['target']}: {p['url']}" + (" (draft)" if p["draft"] else ""))

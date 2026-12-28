@@ -10,6 +10,7 @@ import re
 
 from . import config, hosts, store
 from .core import PLUGIN_ROOT, RULE, Repo, SddError, dump_json, git, load_json, read, run, say, today, write
+from .deltas import ID
 from .detect import detect
 
 BRANCH = "chore/{date}/sdd-setup"
@@ -39,11 +40,16 @@ def best(commands):
 
 def draft(repo, facts, private):
     """A first .sdd/config.json, with a comment wherever a person should look."""
-    paths = {}
+    paths, unfit = {}, []
     if not private:
         for key in ("prd", "architecture", "gitrules", "precedent"):
-            if facts["docs"].get(key):
-                paths[key] = facts["docs"][key][0]
+            found = facts["docs"].get(key) or []
+            good = [f for f in found if fit(key, read(repo.top / f, default=""))]
+            unfit += [f for f in found if f not in good]
+            if good:
+                paths[key] = good[0]
+            elif config.defaults()["paths"][key] in found:      # ours needs another name: theirs is never overwritten
+                paths[key] = "docs/sdd/" + config.defaults()["paths"][key].rsplit("/", 1)[-1]
         if facts["docs"].get("adr"):
             paths["adr"] = facts["docs"]["adr"][0].rsplit("/", 1)[0]
     else:
@@ -58,6 +64,8 @@ def draft(repo, facts, private):
     if paths:
         cfg["paths"] = paths
     envs = [b for b in facts["long_lived_branches"] if b != facts["base_branch"]]
+    if envs:
+        cfg["repo"]["protected"] = envs
     cfg["risk_paths"] = {flag: [g["glob"] for g in items] for flag, items in facts["risk_paths"].items()}
     text = json.dumps(cfg, indent=2, ensure_ascii=False)
     note = "// The rules of this project. Only what differs from the plugin's defaults is here; `sdd config show` prints everything.\n"
@@ -66,16 +74,37 @@ def draft(repo, facts, private):
     if envs:
         text = re.sub(r'^(  "host": )', "  // Other long-lived branches here: " + ", ".join(envs) + ". If changes pass through them before " + facts["base_branch"]
                       + ', add "pr_stages" (see `sdd config show`).\n' + r"\1", text, flags=re.M)
+    if unfit:
+        note += "// These exist but can't do the job as they are (no ids, no evidence): " + ", ".join(unfit) + ". Read them while writing ours, and link to them.\n"
     return note + text + "\n"
+
+
+def fit(key, text):
+    """Can an existing document do the job? Requirements need an id per row, the catalog evidence per row."""
+    if key == "prd":
+        return bool(re.search(r"^\s*\|\s*" + ID + r"\s*\|", text, re.M))
+    if key == "precedent":
+        return bool(re.search(r"^\s*\|.*\bevidence\b.*\|\s*$", text, re.M | re.I))
+    return len([l for l in text.split("\n") if l.strip()]) >= 25
 
 
 def start(repo, private=False, offline=False):
     if config.exists(repo):
         say("this checkout already has .sdd/config.json; `sdd init status` shows what is missing")
         return repo
+    ref, text = config.on_base(repo)
+    if text is not None:
+        raise SddError(f"this repository is set up already: its rules are on {ref}, and this checkout doesn't have them yet", RULE, "git pull, then a new session")
     facts = detect(repo)
     if private:
         store.ignore_locally(repo, ["/.sdd/", "/.claude/worktrees/", "/.claude/settings.local.json", "/CLAUDE.local.md"])
+        repo._cfg = config.normalise(config.merge(config.defaults(), {"docs_mode": "private", "repo": {"remote": facts["remote"] or "origin", "base_branch": facts["base_branch"]}}))
+        if not store.empty_home(repo):
+            store.checkout(repo)
+            say(f"brought back the documents kept in {store.home(repo)}. Next: sdd init apply")
+            repo._cfg = None
+            return repo
+        repo._cfg = None
         target = repo
     else:
         if repo.linked:
@@ -201,9 +230,12 @@ def status(repo):
     from .docs import CONFIRM, PROJECT_DOCS
     todo = []
     if not config.exists(repo):
-        return ["config: .sdd/config.json is missing. Run: sdd init start"]
+        ref, text = config.on_base(repo)
+        return [f"config: the rules are on {ref}, but this checkout doesn't have them yet. Run: git pull"] if text is not None else ["config: .sdd/config.json is missing. Run: sdd init start"]
     err, warn = config.problems(repo.cfg, repo)
-    todo += [f"config: {e}" for e in err] + [f"config (worth a look): {w}" for w in warn]
+    todo += [f"config: {e}" for e in err]
+    for w in warn:
+        say(f"worth a look: {w}")
     for key in PROJECT_DOCS:
         p = repo.path(key)
         if not p.is_file():

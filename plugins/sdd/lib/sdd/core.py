@@ -177,10 +177,14 @@ def load_json(path, default=None):
         if default is not None:
             return default
         raise SddError(f"{path} is missing or empty")
+    return parse_json(text, path)
+
+
+def parse_json(text, name):
     try:
         return json.loads(strip_jsonc(text))
     except ValueError as e:
-        raise SddError(f"{path} is not valid JSON: {e}") from None
+        raise SddError(f"{name} is not valid JSON: {e}") from None
 
 
 def dump_json(path, data):
@@ -241,16 +245,18 @@ class Repo:
 
     def __init__(self, start=None):
         start = Path(start or os.getcwd())
-        top = git(["rev-parse", "--show-toplevel"], start, check=False)
-        if not top:
+        where = git(["rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"], start, check=False)
+        if not where:
             raise SddError("not inside a git repository", hint="run this from the project folder; `git init` first if it has no repository")
+        top, gitdir, common = where.split("\n")
         self.top = Path(os.path.realpath(top))
-        self.gitdir = Path(os.path.realpath(git(["rev-parse", "--absolute-git-dir"], start)))
-        common = git(["rev-parse", "--git-common-dir"], start)
+        self.gitdir = Path(os.path.realpath(gitdir))
         self.common = Path(os.path.realpath(common if os.path.isabs(common) else os.path.join(str(start), common)))
         self.linked = self.gitdir != self.common
         if not self.linked:
             self.main = self.top
+        elif self.common.name == ".git" and not (self.common / "modules").is_dir():
+            self.main = self.common.parent
         else:
             first = git(["worktree", "list", "--porcelain"], start).split("\n", 1)[0]
             self.main = Path(os.path.realpath(first[len("worktree "):]))

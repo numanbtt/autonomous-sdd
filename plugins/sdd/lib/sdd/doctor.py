@@ -67,7 +67,10 @@ def cmd_doctor(a):
     try:
         repo = Repo()
         rows.append(look("git identity", lambda: identity(repo)))
-        if config.exists(repo):
+        ref, text = ("", "") if config.exists(repo) else config.on_base(repo)
+        if text is not None:
+            if ref:
+                rows.append((None, "config", f"read from {ref}: this checkout doesn't have it yet (git pull)"))
             err, _ = config.problems(repo.cfg)
             rows.append((not err, "config", "valid" if not err else "; ".join(err)))
             if not err and not a.offline:

@@ -5,13 +5,33 @@
       {
         "matcher": "Bash",
         "hooks": [
-          { "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/sdd\" hook pre-tool", "timeout": 60 }
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/sdd\" hook pre-tool",
+            "timeout": 60
+          }
         ]
       },
       {
         "matcher": "PowerShell",
         "hooks": [
-          { "type": "command", "shell": "powershell", "command": "& \"${CLAUDE_PLUGIN_ROOT}/bin/sdd.cmd\" hook pre-tool; exit $LASTEXITCODE", "timeout": 60, "onFailure": "continue" }
+          {
+            "type": "command",
+            "shell": "powershell",
+            "command": "& \"${CLAUDE_PLUGIN_ROOT}/bin/sdd.cmd\" hook pre-tool; exit $LASTEXITCODE",
+            "timeout": 60,
+            "onFailure": "continue"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*(merge|pull_?request|review|vote|push_files|create_or_update_file|delete_file|file_write|_ref|create_tag|create_release).*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/sdd\" hook pre-tool",
+            "timeout": 60
+          }
         ]
       }
     ]

@@ -175,6 +175,7 @@ def create(repo, a):
     t.update(branch=branch_name(cfg, a.type, name, tickets), base=base, worktree=f"{cfg['repo']['worktrees_dir']}/{name}", batch=a.batch)
     path = repo.main / t["worktree"]
     git(["worktree", "add", "--quiet", "--no-track", "-b", t["branch"], str(path), base], repo.top)
+    git(["config", f"branch.{t['branch']}.sddTask", name], repo.top)       # the guard knows it as a task even if the state gets lost
     try:
         copy_local_files(repo, path)
         wt = Repo(path)
@@ -222,7 +223,7 @@ def every(repo):
         try:
             wt = Repo(path)
             t = here(wt) if config.exists(wt) else None
-        except SddError:
+        except (SddError, OSError):      # a folder somebody deleted by hand, or a broken file in it
             continue
         if t:
             out[t["name"]] = (t, path)

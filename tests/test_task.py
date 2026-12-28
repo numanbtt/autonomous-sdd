@@ -2,11 +2,13 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
 import unittest
 
 from tests.helpers import PRD, Lab, config
+from sdd import gate
 
 NEW_TEST = '''
 
@@ -397,7 +399,8 @@ class Guard(Walk):
         self.git("config", "alias.p", "push origin")
         self.git("config", "alias.ship", "!git push origin HEAD:main")
         self.git("checkout", "-q", "-b", "side", "origin/main")                       # its upstream is main
-        for bad in ("git p main", "git ship", "git -c alias.x=push x origin main", "echo main | xargs git push origin main", "pushd . && git push origin main"):
+        for bad in ("git push origin HEAD:heads/main", "env -u GITHUB_TOKEN git push origin main", "(cd /tmp && ls); git push origin main", "git push origin main 2>&1 | tail -3", "git push origin main>push.log", "nice -n 10 git push origin main",
+                    "git p main", "git ship", "git -c alias.x=push x origin main", "echo main | xargs git push origin main", "pushd . && git push origin main"):
             with self.subTest(bad):
                 self.assertIn("nobody pushes straight to main", self.hook(bad))
         self.assertEqual(self.hook("git push origin side"), "")
@@ -412,14 +415,29 @@ class Guard(Walk):
                     "gh pr merge 3 --squash", "gh pr review 3 --approve", "gh api -X PUT repos/a/b/pulls/3/merge", "glab mr merge 3", "glab mr approve 3", "az repos pr set-vote --id 3 --vote approve",
                     "az repos pr update --id 3 --status completed", "az repos pr update --id 3 --auto-complete true", "gh release create v1", "gh repo delete a/b --yes", "gh api -X DELETE repos/a/b/git/refs/heads/x",
                     "gh api --method PUT repos/a/b/contents/x.md -f content=x", "gh api graphql -f query='mutation { mergePullRequest(input: {}) { x } }'", "az repos ref delete --name heads/x", "gh pr merge --auto 3",
-                    "az devops invoke --area git --resource pullRequests --http-method PATCH --route-parameters a=b", "glab api -X POST projects/1/repository/commits"):
+                    "az devops invoke --area git --resource pullRequests --http-method PATCH --route-parameters a=b", "glab api -X POST projects/1/repository/commits", "HUSKY=0 git commit -m x", "git -c core.hooksPath=/dev/null commit -m x", "SKIP=lint git commit -m x", "gh api repos/a/b/pulls/3/reviews -f event=APPROVE",
+                    "gh api graphql -f query='mutation { addPullRequestReview(input: {}) { x } }'", "az repos policy create --x", "git push origin --follow-tags"):
             with self.subTest(bad):
                 self.assertNotEqual(self.hook(bad), "")
         for good in ("git status", "git commit -m 'never git push --force'", "git tag", "git tag -l", "git reset HEAD x", "gh pr view 3", "gh pr review 3 --comment -b hi", "az repos pr list", "git log --oneline",
                      "echo 'git push origin main'", "git fetch origin main", "git merge origin/main", "git stash", "gh api repos/a/b/git/refs", "gh release list", "gh issue create -t x -b y", "gh pr comment 3 -b ok", "gh repo view a/b", "gh run view 3",
-                     "az repos ref list", "az repos show --repository x", "git log --grep push", "git config push.default simple"):
+                     "az repos ref list", "az repos show --repository x", "git log --grep push", "git config push.default simple", "git commit -m 'docs: never use `git push --force` here'",
+                     "git commit -m \"$(cat <<'MSG'\nfix: x\n\nNever `git reset --hard`; git push --force is off.\nMSG\n)\"", "sdd review submit --kind code <<'JSON'\n{\"why\": \"runs `git push origin main`\"}\nJSON",
+                     "# don't push yet\ngit status", "git tag --sort=-v:refname", "gh api repos/o/r/pulls/3/reviews", "az repos policy list", "git show HEAD > /tmp/x 2>&1", "git pull", "git pull origin main", "npm test # then git push --force",
+                     "gh issue comment 3 -b 'please git push origin main'"):
             with self.subTest(good):
                 self.assertEqual(self.hook(good), "")
+
+    def test_tools_of_connected_servers(self):
+        ask = lambda name, **given: self.inside(["hook", "pre-tool"], str(self.tmp), self.env, json.dumps({"cwd": str(self.app), "tool_name": name, "tool_input": given}))  # noqa: E731
+        for name, given in (("mcp__github__merge_pull_request", {"pullNumber": 3}), ("mcp__github__push_files", {"branch": "main"}), ("mcp__azure-devops__repo_pull_request_write", {"action": "update", "status": "Completed"}),
+                            ("mcp__github__pull_request_review_write", {"event": "APPROVE"}), ("mcp__github__update_pull_request", {"state": "closed"})):
+            self.assertEqual(ask(name, **given)[0], 2, name)
+        for name, given in (("mcp__github__get_pull_request", {"pullNumber": 3}), ("mcp__azure-devops__wit_get_work_item", {"id": 3}), ("mcp__github__update_pull_request", {"title": "x", "state": "open"}), ("mcp__slack__send_message", {"text": "merge it"})):
+            self.assertEqual(ask(name, **given)[0], 0, name)
+
+    def test_powershell_paths(self):
+        self.assertIn(["git", "-C", "C:\\work\\app", "push"], gate.commands("cd C:\\work; git -C C:\\work\\app push", ""))
 
     def test_an_unproven_task_stays_here(self):
         self.start()
@@ -432,7 +450,39 @@ class Guard(Walk):
         self.build()
         self.assertIn("touches money", self.hook("git push -u origin HEAD", cwd=self.wt))
         self.s("task", "escalate", "--risk", "money", "--why", "checkout charges")
+        self.assertIn("the security review has not run", self.hook("git push -u origin HEAD", cwd=self.wt))      # sensitive: only after its reviews
+        self.assertIn("sdd pr open", self.hook("gh pr create --fill", cwd=self.wt))
+        self.assertIn("sdd pr open", self.hook(f"az repos pr create --source-branch {branch} --target-branch main"))
+        for hidden in ('git push -u origin "$(git branch --show-current)"', "git push origin 2>&1 | tail -5", "git push > push.log 2>&1", "(cd /tmp && ls); git push -u origin HEAD", "git branch x && git push origin x",
+                       "bash <<'E'\ngit push -u origin HEAD\nE"):
+            with self.subTest(hidden):
+                self.assertIn("isn't ready", self.hook(hidden, cwd=self.wt))
+        self.assertIn("in a variable", self.hook('B=$(git branch --show-current) && git push -u origin "$B"', cwd=self.wt))
+        self.s("step", "done", "develop")
+        self.reviews()
         self.assertEqual(self.hook("git push -u origin HEAD", cwd=self.wt), "")
+
+    def test_a_lost_or_broken_task_folder_does_not_open_the_gate(self):
+        self.start()
+        branch = self.state()["branch"]
+        state = self.wt / self.dir / "task.json"
+        good = state.read_text(encoding="utf-8")
+        state.write_text(good[:200], encoding="utf-8")
+        self.assertIn("state can't be read", self.hook(f"git push origin {branch}"))
+        state.write_text(good, encoding="utf-8")
+        shutil.rmtree(self.wt)
+        self.assertIn("state can't be read", self.hook(f"git push origin {branch}"))
+        self.assertIn("no open tasks", self.sdd("task", "list"))
+        self.files({".sdd/config.json": json.dumps(config(repo={"remote": "origin", "base_branch": "main", "protected": None}))})
+        self.assertNotEqual(self.hook("git push origin main"), "")                  # a config that breaks the guard doesn't open it either
+
+    def test_the_guard_works_in_a_checkout_without_the_config(self):
+        self.git("checkout", "-q", "-b", "old", "HEAD")
+        self.git("rm", "-rqf", ".sdd", "--cached")
+        shutil.rmtree(self.app / ".sdd")
+        self.commit("chore: older than the setup")
+        for bad in ("git push --force origin main", "gh pr merge 3 --squash", "git reset --hard"):
+            self.assertNotEqual(self.hook(bad), "", bad)
 
 
 class Quiet(Lab):

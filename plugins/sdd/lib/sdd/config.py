@@ -46,7 +46,7 @@ def load(repo: Repo):
     return normalise(merge(defaults(), parse_json(text, CONFIG)))
 
 
-def on_base(repo: Repo):
+def on_base(repo: Repo, fetch=True):
     """(branch, text of the config there) from the main branch on the server, for a checkout that doesn't have it (yet).
     The text is None when it isn't there either."""
     remotes = (repo.git("remote", check=False) or "").split()
@@ -55,7 +55,7 @@ def on_base(repo: Repo):
         return "", None
     head = repo.git("symbolic-ref", "--short", f"refs/remotes/{remote}/HEAD", check=False)
     refs = [head] if head else [f"{remote}/{b}" for b in ("main", "master") if repo.git("rev-parse", "--verify", "--quiet", f"{remote}/{b}", check=False)]
-    for fresh in (False, True):
+    for fresh in (False, True) if fetch else (False,):
         for ref in refs:
             if fresh:
                 run(["git", "fetch", "--quiet", remote, ref[len(remote) + 1:]], cwd=repo.top, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"), timeout=60)

@@ -1,6 +1,7 @@
 name: tests
+# Started by hand (Actions → tests → Run workflow) or by a pull request. To run it on every push, add `push:` here.
 on:
-  push:
+  workflow_dispatch:
   pull_request:
 permissions:
   contents: read

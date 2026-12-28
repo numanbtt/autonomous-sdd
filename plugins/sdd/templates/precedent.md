@@ -4,7 +4,7 @@ How this codebase already does each recurring thing. Designs start here: a conce
 
 - **Follow "Do this"**, even where a textbook would do it differently. Deviating needs a decision record in the ADR folder.
 - **Never repeat "Don't copy".** Those are known mistakes that exist in the code. Fixing the old ones is separate work.
-- Evidence is `path/file.ext#name`: the file, and a name in it (function, class, setting). If the code now does something else, the code wins; correct the row.
+- Evidence is `path#name`: the file, and a name in it (function, class, setting). If the code now does something else, the code wins; correct the row.
 - Finished tasks add rows in `precedent-added/`, one file per task; `/sdd:calibrate` folds them in here and removes what no longer holds.
 
 Checked against the code: ‹date›

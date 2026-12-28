@@ -113,6 +113,25 @@ class Failures(unittest.TestCase):
                 self.assertEqual(ids, {want})
                 self.assertLessEqual(total, 1)
 
+    def test_dotnet_with_several_projects_and_data_rows(self):
+        text = """Passed!  - Failed:     0, Passed:    44, Skipped:     0, Total:    44, Duration: 45 ms - Unit.dll (net8.0)
+  Failed ReturnsItem [641 ms]
+  Error Message:
+       Failed to determine the https port for redirect.
+  Failed Parallel (catalog/1) [1 s]
+  Failed Login (a@example.com,Pass@word1,True) [62 ms]
+  Failed Adds [1 m 3 s]
+  Failed Adds [< 1 ms]
+Failed!  - Failed:     5, Passed:     3, Skipped:     0, Total:     8, Duration: 3 s - Api.dll (net8.0)
+  Failed Other.Test [2 ms]
+Failed!  - Failed:     1, Passed:     3, Skipped:     0, Total:     4, Duration: 3 s - Web.dll (net8.0)
+"""
+        self.assertEqual(check.failures(text), ({"ReturnsItem", "Parallel (catalog/1)", "Login (a@example.com,Pass@word1,True)", "Adds", "Adds (#2)", "Other.Test"}, 6))
+        self.assertEqual(check.failures("failed My.Test(x: 1) (12ms)\nTest summary: total: 5, failed: 1, succeeded: 4"), ({"My.Test(x: 1)"}, 1))
+
+    def test_failures_printed_twice_count_once(self):
+        self.assertEqual(check.failures("  ● a › b\n  ● a › c\n\nSummary of all failing tests\n  ● a › b\n  ● a › c\nTests:  2 failed, 1 passed"), ({"a › b", "a › c"}, 2))
+
     def test_new_trouble_is_seen_whatever_the_numbers(self):
         before = check.suspects("app/a.py:12: error: bad\nok in 0.1s")
         self.assertEqual(check.suspects("/other/dir/a.py:99: error: bad"), before)

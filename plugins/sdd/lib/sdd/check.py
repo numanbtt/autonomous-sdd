@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 
 from .config import command
 from .core import RULE, SddError, Repo, dump_json, git, load_json, matcher, now, say
@@ -23,7 +24,8 @@ ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 FAILURES = [re.compile(p, re.M) for p in (
     r"^(?:FAILED|ERROR)\s+([\w./\\-]+(?:::[^\s]+)?)",                      # pytest
     r"^(?:FAIL|ERROR): (\w+ \([\w.]+\))",                                  # unittest
-    r"^\s*(?:Failed|X)\s+([\w.`<>\[\]()+,\"' =:/?!-]+?)\s+\[[^\]\n]*\d+ ?m?s\]\s*$",   # dotnet test
+    r"^\s*(?:Failed|X)\s+(\S.*?)\s+\[[^\[\]\n]*\d+ ?m?s\]\s*$",            # dotnet test
+    r"^\s*failed (\S.*?) \((?:\d+m )?(?:\d+s ?)?[\d.,]*(?:ms|s)?\)\s*$",    # dotnet test, terminal logger
     r"^\s*●\s+(.+? › .+?)\s*$",                                            # jest
     r"^\s*(?:FAIL|×|✗)\s+(\S+\.\w+ > .+?)(?:\s+\d+m?s)?\s*$",              # vitest
     r"^\s*✖\s+(?!failing tests)(.+?)\s+\([\d.]+m?s\)\s*$",                 # node:test
@@ -40,18 +42,23 @@ FAILURES = [re.compile(p, re.M) for p in (
 )]
 TOTALS = [re.compile(p, re.M) for p in (
     r"Failed:\s+(\d+)", r"^Tests:\s+(\d+) failed", r"\b(\d+) failed\b", r"^\s*Tests\s+(\d+) failed", r"^(?:#|ℹ) fail (\d+)",
-    r"^\s+(\d+) failing\b", r"FAILED \((?:failures=(\d+))", r"Failures:\s*(\d+)", r"(\d+) failures?\b",
+    r"^\s+(\d+) failing\b", r"FAILED \((?:failures=(\d+))", r"Failures:\s*(\d+)", r"(\d+) failures?\b", r"\bfailed: (\d+),",
 )]
+PER_PROJECT = re.compile(r"^\s*(?:Passed|Failed)!\s+- Failed:\s+(\d+)", re.M)   # one line per test project, so these add up
 
 
 def failures(output):
     """(ids of what failed, highest total the tool itself reported)"""
     text = ANSI.sub("", output).replace("\r\n", "\n")
-    ids = set()
+    found = Counter()
     for rx in FAILURES:
         for m in rx.finditer(text):
-            ids.add(re.sub(r"\s+", " ", re.sub(r"\(\d+,\d+\)|:\d+:\d+", "", m.group(1))).strip())
-    total = max([int(g) for rx in TOTALS for m in rx.finditer(text) for g in m.groups() if g] or [0])
+            found[re.sub(r"\s+", " ", re.sub(r"\(\d+,\d+\)|:\d+:\d+", "", m.group(1))).strip()] += 1
+    total = max([int(g) for rx in TOTALS for m in rx.finditer(text) for g in m.groups() if g] + [sum(int(m.group(1)) for m in PER_PROJECT.finditer(text))])
+    ids, printed = set(found), sum(found.values())
+    if total > len(ids) and printed % total == 0 and all(n % (printed // total) == 0 for n in found.values()):
+        # Cases of one data-driven test can share a name; tell them apart by counting. Some tools print each failure twice.
+        ids = {name if k == 0 else f"{name} (#{k + 1})" for name, n in found.items() for k in range(n * total // printed)}
     return ids, total
 
 

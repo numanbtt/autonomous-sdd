@@ -45,6 +45,7 @@ def save(repo, message, t=None):
         return "nothing to save"
     git(["add", "-A", "--", *files], repo.top)
     git(["commit", "--quiet", "-m", with_trailer(repo, message, t), "--", *files], repo.top)
+    git(["reset", "--quiet", "--", *files], repo.top, check=False)      # a commit hook that formats leaves the older text staged
     return f"saved {len(files)} document(s): {repo.git('log', '-1', '--format=%h %s')}"
 
 

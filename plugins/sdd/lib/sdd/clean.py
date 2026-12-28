@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from . import hosts, store, task
-from .core import Repo, SddError, git, git_ok, load_json, run, say
+from .core import Repo, SddError, fetch, git, git_ok, load_json, run, say
 
 OLD = 30 * 86400        # seconds after which remembered checks, fetched tickets and batch logs are dropped
 
@@ -79,7 +79,7 @@ def cmd_clean(a):
     repo = Repo()
     cfg, given = repo.cfg, 0
     remote = cfg["repo"]["remote"]
-    run(["git", "fetch", "--quiet", remote, cfg["repo"]["base_branch"]], cwd=repo.top, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+    fetch(repo.top, remote, cfg["repo"]["base_branch"])
     names = {}
     for t, path in task.every(repo):
         names[str(path)] = t["name"]

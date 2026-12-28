@@ -22,6 +22,8 @@ def tool_env(repo, tool):
     own = git(["config", "--get", f"sdd.{tool}ConfigDir"], repo.top, check=False)
     if own:
         env[VARIABLE[tool]] = own
+        if tool == "az":                # its extensions live in the usual place, not with the sign-in
+            env.setdefault("AZURE_EXTENSION_DIR", os.path.expanduser("~/.azure/cliextensions"))
     return env
 
 

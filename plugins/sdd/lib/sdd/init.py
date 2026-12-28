@@ -9,7 +9,7 @@ import os
 import re
 
 from . import config, hosts, store
-from .core import PLUGIN_ROOT, RULE, Repo, SddError, dump_json, git, load_json, read, run, say, today, write
+from .core import PLUGIN_ROOT, RULE, Repo, SddError, dump_json, fetch, git, load_json, read, say, today, write
 from .deltas import ID
 from .detect import detect
 
@@ -111,9 +111,9 @@ def start(repo, private=False, offline=False):
             raise SddError("run this from the main checkout", hint=f"cd {repo.main}")
         base = f"{facts['remote']}/{facts['base_branch']}" if facts["remote"] else facts["base_branch"]
         if facts["remote"] and not offline:
-            r = run(["git", "fetch", "--quiet", facts["remote"], facts["base_branch"]], cwd=repo.top, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
-            if r.returncode != 0:
-                raise SddError(f"could not fetch {base}: {r.stderr.strip()}", RULE, "check the network and the git sign-in, or add --offline to work from the last fetched state")
+            wrong = fetch(repo.top, facts["remote"], facts["base_branch"])
+            if wrong:
+                raise SddError(f"could not fetch {base}: {wrong}", RULE, "check the network and the git sign-in, or add --offline to work from the last fetched state")
         branch = BRANCH.replace("{date}", today())
         path = repo.main / ".claude" / "worktrees" / "sdd-setup"
         if path.exists():

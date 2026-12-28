@@ -12,7 +12,7 @@ import shutil
 from pathlib import Path
 
 from . import config, store
-from .core import (PLUGIN_ROOT, RULE, Repo, SddError, dump_json, exclusive, git, load_json, natural, now, parse_json, read, run, say, slug, today, write)
+from .core import (PLUGIN_ROOT, RULE, Repo, SddError, dump_json, exclusive, fetch, git, load_json, natural, now, parse_json, read, run, say, slug, today, write)
 
 STATE, NOTES = "task.json", "task.md"
 BEGIN, END = "<!-- sdd:state (generated; change it with `sdd` commands) -->", "<!-- sdd:end -->"
@@ -159,9 +159,9 @@ def create(repo, a):
     remote = cfg["repo"]["remote"]
     base = base or f"{remote}/{cfg['repo']['base_branch']}"
     if base.startswith(remote + "/") and not a.offline:
-        r = run(["git", "fetch", "--quiet", remote, base[len(remote) + 1:]], cwd=repo.top, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
-        if r.returncode != 0:
-            raise SddError(f"could not fetch {base}: {r.stderr.strip()}", RULE, "check the network and the git sign-in (sdd doctor), or add --offline to use the last fetched state")
+        wrong = fetch(repo.top, remote, base[len(remote) + 1:])
+        if wrong:
+            raise SddError(f"could not fetch {base}: {wrong}", RULE, "check the network and the git sign-in (sdd doctor), or add --offline to use the last fetched state")
     if cfg["docs_mode"] == "shared" and git(["cat-file", "-e", f"{base}:{config.CONFIG}"], repo.top, check=False) is None:
         raise SddError(f"{base} has no {config.CONFIG}", RULE, "merge the setup pull request first, or stack on it with --base <setup branch>")
     tickets = [ticket_ref(repo, k) for k in a.ticket or []]
@@ -174,9 +174,11 @@ def create(repo, a):
     t = new_state(cfg, name, a.title, a.type, a.size, risk, tickets, a.mode, "lite" if a.lite else "full" if a.full else None, a.why or "")
     t.update(branch=branch_name(cfg, a.type, name, tickets), base=base, worktree=f"{cfg['repo']['worktrees_dir']}/{name}", batch=a.batch)
     path = repo.main / t["worktree"]
-    git(["worktree", "add", "--quiet", "--no-track", "-b", t["branch"], str(path), base], repo.top)
-    git(["config", f"branch.{t['branch']}.sddTask", name], repo.top)       # the guard knows it as a task even if the state gets lost
+    if os.name == "nt":
+        git(["config", "core.longpaths", "true"], repo.top)       # a worktree's path is about 60 characters longer
     try:
+        git(["worktree", "add", "--quiet", "--no-track", "-b", t["branch"], str(path), base], repo.top)
+        git(["config", f"branch.{t['branch']}.sddTask", name], repo.top)       # the guard knows it as a task even if the state gets lost
         copy_local_files(repo, path)
         wt = Repo(path)
         wt._cfg = cfg                      # in private mode the config arrives only with the next line

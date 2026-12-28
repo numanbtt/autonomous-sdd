@@ -174,7 +174,10 @@ def run_plan(a):
                 group["attempts"].append({"session_id": group["session_id"], "log": group["log"], "state": result, "detail": detail, "ended": group["ended"]})
                 say(f"end    {name}: {result.upper()} {detail}")
             sys.stdout.flush()
-            dump_json(status_path, status)
+            try:
+                dump_json(status_path, status)
+            except OSError:              # only the display; the next round writes it again
+                pass
     finally:
         for proc, _, fh, _ in running.values():
             kill_tree(proc)

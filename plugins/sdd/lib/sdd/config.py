@@ -6,7 +6,8 @@ import os
 import re
 import sys
 
-from .core import PLUGIN_ROOT, SddError, Repo, dump_json, load_json, matcher, parse_json, run, say
+from .core import PLUGIN_ROOT, SddError, Repo, dump_json, load_json, matcher, parse_json, say
+from .core import fetch as download
 
 CONFIG = ".sdd/config.json"
 SIZES = ("XS", "S", "M", "L")
@@ -58,7 +59,7 @@ def on_base(repo: Repo, fetch=True):
     for fresh in (False, True) if fetch else (False,):
         for ref in refs:
             if fresh:
-                run(["git", "fetch", "--quiet", remote, ref[len(remote) + 1:]], cwd=repo.top, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"), timeout=60)
+                download(repo.top, remote, ref[len(remote) + 1:], timeout=60)
             text = repo.git("show", f"{ref}:{CONFIG}", check=False)
             if text is not None:
                 return ref, text
@@ -87,7 +88,7 @@ def command(cfg, key):
 
 def protected(cfg):
     """Branches that only change through a pull request a person merges."""
-    out = {cfg["repo"]["base_branch"], *cfg["repo"].get("protected", [])}
+    out = {cfg["repo"]["base_branch"], *(cfg["repo"].get("protected") or [])}
     out.update(s["target"] for s in cfg["pr_stages"])
     return out
 
@@ -155,6 +156,8 @@ def problems(cfg, repo=None):
         except (re.error, KeyError) as e:
             err.append(f"risk_signals[{i}]: {e}")
     known = defaults()
+    err += [f"{group}.{k} must be a list, not {v!r}" for group, inner in cfg.items() if isinstance(inner, dict) and isinstance(known.get(group), dict)
+            for k, v in inner.items() if isinstance(known[group].get(k), list) and not isinstance(v, list)]
     for group, inner in cfg.items():
         if group not in known:
             warn.append(f"{group}: unknown setting, nothing reads it (a typo?)")

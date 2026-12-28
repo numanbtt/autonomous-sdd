@@ -61,27 +61,37 @@ def which(name):
     return found
 
 
-def decode(data):
-    """Program output as text. Some Windows tools write the console code page instead of UTF-8."""
+def decode(data, utf8=False):
+    """Program output as text. Some Windows tools write the code page of the system instead of UTF-8; git never does."""
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
-        text = data.decode("cp1252" if os.name == "nt" else "utf-8", "replace")
+        text = data.decode("mbcs" if os.name == "nt" and not utf8 else "utf-8", "replace")
     return text.replace("\r\n", "\n")
+
+
+def program(name):
+    """How to start a program. `az` is a batch file on Windows, which would mangle quotes, % and umlauts in our texts, so
+    its own Python is started directly when it stands where Microsoft's installer puts it."""
+    exe = name if os.path.isabs(str(name)) else which(name)
+    if exe and os.name == "nt" and Path(exe).name.lower() == "az.cmd" and (Path(exe).parent.parent / "python.exe").is_file():
+        return [str(Path(exe).parent.parent / "python.exe"), "-X", "utf8", "-IBm", "azure.cli"]
+    return [exe] if exe else None
 
 
 def run(cmd, cwd=None, env=None, stdin=None, timeout=None, shell=False):
     """Run a program and capture its output as text. A missing program is an SddError, not a crash."""
+    utf8 = not shell and str(cmd[0]) == "git"
     if not shell:
-        exe = cmd[0] if os.path.isabs(str(cmd[0])) else which(cmd[0])
-        if not exe:
+        start = program(cmd[0])
+        if not start:
             raise SddError(f"`{cmd[0]}` is not installed or not on PATH", UNAVAILABLE)
-        cmd = [exe, *map(str, cmd[1:])]
+        cmd = [*start, *map(str, cmd[1:])]
     try:
         kw = {"input": stdin.encode("utf-8")} if stdin is not None else {"stdin": subprocess.DEVNULL}
         r = subprocess.run(cmd, cwd=str(cwd) if cwd else None, env=env, shell=shell, timeout=timeout,
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
-        return subprocess.CompletedProcess(cmd, r.returncode, decode(r.stdout), decode(r.stderr))
+        return subprocess.CompletedProcess(cmd, r.returncode, decode(r.stdout, utf8), decode(r.stderr, utf8))
     except subprocess.TimeoutExpired:
         name = cmd if shell else Path(str(cmd[0])).name
         raise SddError(f"timed out after {timeout:.0f}s: {name}", RULE) from None
@@ -101,6 +111,22 @@ def git_ok(args, cwd=None):
     return run(["git", *args], cwd=cwd).returncode == 0
 
 
+def fetch(folder, remote, branch, timeout=300):
+    """Bring one branch of the server up to date here. Returns '' or what went wrong. Never asks for a password."""
+    spec, env = f"+refs/heads/{branch}:refs/remotes/{remote}/{branch}", dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never")
+    for turn in range(6):
+        try:
+            r = run(["git", "fetch", "--quiet", remote, spec], cwd=folder, env=env, timeout=timeout)
+        except SddError as e:
+            return str(e)
+        if r.returncode == 0:
+            return ""
+        if not re.search(r"cannot lock ref|unable to update local ref|\.lock", r.stderr):
+            break
+        time.sleep(0.15 * (turn + 1))            # another task is fetching the same branch
+    return r.stderr.strip()
+
+
 # ------------------------------------------------------------------ files
 
 def read(path, default=None):
@@ -114,8 +140,10 @@ def read(path, default=None):
 
 
 def write(path, text):
-    """Write a text file in one step, so a reader never sees half of it."""
-    path = Path(path)
+    """Write a text file in one step, so a reader never sees half of it. Follows links instead of replacing them."""
+    path = Path(os.path.realpath(str(path)))
+    if "\ufffd" in text and path.is_file() and b"\xef\xbf\xbd" not in path.read_bytes():
+        raise SddError(f"{path} is not UTF-8, and writing it back would destroy characters", RULE, "convert it to UTF-8 first, in a commit of its own")
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".sdd-")
     try:
@@ -125,7 +153,14 @@ def write(path, text):
             shutil.copymode(str(path), tmp)
         else:
             os.chmod(tmp, 0o644)
-        os.replace(tmp, str(path))
+        for wait in (0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 0):
+            try:
+                os.replace(tmp, str(path))
+                break
+            except PermissionError:              # Windows: somebody is reading it, such as a virus scanner
+                if not wait:
+                    raise
+                time.sleep(wait)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -245,10 +280,12 @@ class Repo:
 
     def __init__(self, start=None):
         start = Path(start or os.getcwd())
-        where = git(["rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"], start, check=False)
-        if not where:
+        r = run(["git", "rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir"], cwd=start)
+        if r.returncode != 0 and "not a git repository" not in r.stderr:
+            raise SddError(f"git refuses to work here: {r.stderr.strip()}")          # for example a folder that belongs to another user
+        if r.returncode != 0:
             raise SddError("not inside a git repository", hint="run this from the project folder; `git init` first if it has no repository")
-        top, gitdir, common = where.split("\n")
+        top, gitdir, common = r.stdout.rstrip("\n").split("\n")
         self.top = Path(os.path.realpath(top))
         self.gitdir = Path(os.path.realpath(gitdir))
         self.common = Path(os.path.realpath(common if os.path.isabs(common) else os.path.join(str(start), common)))

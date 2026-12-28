@@ -15,7 +15,7 @@ from collections import Counter
 
 from .config import command
 from .core import RULE, SddError, Repo, dump_json, git, load_json, matcher, now, only_one, read, say
-from .tree import fingerprint
+from .tree import fingerprint, tree_of
 
 BASELINE = ".sdd/baseline.json"
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -90,6 +90,9 @@ def execute(cmd, cwd, log, timeout):
         except subprocess.TimeoutExpired:
             kill_tree(proc)
             return None
+        except BaseException:
+            kill_tree(proc)
+            raise
         if os.name != "nt":
             try:
                 os.killpg(proc.pid, signal.SIGTERM)
@@ -130,7 +133,8 @@ def prepare(repo, top=None, force=False):
     """Install dependencies when this worktree has none yet or a manifest changed. Returns a note or ''."""
     cmd = command(repo.cfg, "setup")
     top = top or repo.top
-    if not cmd or not (force or os.path.realpath(str(top)) != str(repo.main)):
+    modules = os.path.isfile(os.path.join(str(top), ".gitmodules"))
+    if not (cmd or modules) or not (force or os.path.realpath(str(top)) != str(repo.main)):
         return ""  # the main checkout belongs to the developer; never reinstall there unasked
     gitdir = git(["rev-parse", "--absolute-git-dir"], top)
     h = hashlib.sha256(cmd.encode())
@@ -144,12 +148,14 @@ def prepare(repo, top=None, force=False):
     if not force and read(stamp, default="") == h.hexdigest():
         return ""
     log = os.path.join(gitdir, "sdd-setup.log")
-    rc = execute(cmd, top, log, repo.cfg["commands"]["timeout_min"] * 60)
+    if modules:                    # a new worktree starts with empty submodule folders
+        git(["submodule", "update", "--init", "--recursive", "--quiet"], top, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+    rc = 0 if not cmd else execute(cmd, top, log, repo.cfg["commands"]["timeout_min"] * 60)
     if rc != 0:
         raise SddError(f"installing dependencies failed ({cmd}):\n{tail(log, 40)[0]}", RULE)
     with open(stamp, "w") as fh:
         fh.write(h.hexdigest())
-    return f"dependencies installed ({cmd})"
+    return "submodules checked out" if not cmd else f"dependencies installed ({cmd})"
 
 
 # ------------------------------------------------------------------ the check
@@ -179,7 +185,7 @@ def check(repo, ref=None, force=False):
     if stamp.is_file() and not force:
         say(f"check skipped: this exact code already passed on {load_json(stamp)['at']}")
         return load_json(stamp)
-    top, temp = repo.top, None
+    top, temp, before = repo.top, None, tree_of(repo, ref)
     if ref is not None and fingerprint(repo) != fp:
         temp = tempfile.mkdtemp(prefix="sdd-check-")
         git(["worktree", "add", "--quiet", "--detach", temp, ref], repo.top)
@@ -211,7 +217,8 @@ def check(repo, ref=None, force=False):
             known = sorted(ids)
         data = {"at": now(), "seconds": round(took), "command": cmd, "known_failures": known}
         if fingerprint(repo, ref) != fp:
-            raise SddError("the code changed while the check was running; run it again", RULE)
+            names = repo.git("diff", "--name-only", before, tree_of(repo, ref)).split("\n")
+            raise SddError(f"files changed while the check was running: {', '.join(names[:6])}", RULE, "if the check writes them as reports, add them to .gitignore; if they are generated code, commit them; then run it again")
         dump_json(stamp, data)
         say(f"check GREEN in {took:.0f}s" + (f" apart from {len(known)} failure(s) recorded on the base branch" if known else ""))
         return data

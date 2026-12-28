@@ -11,7 +11,7 @@ import shutil
 import tempfile
 
 from . import check, config, hosts, review, risk, store, task
-from .core import RULE, Repo, SddError, git, git_ok, natural, read, run, say
+from .core import RULE, Repo, SddError, fetch, git, git_ok, natural, read, run, say
 from .hosts import ANSWER
 from .tree import fingerprint, fits, show, size
 
@@ -160,7 +160,7 @@ def compose(repo, t, stage, host):
 # ------------------------------------------------------------------ branches
 
 def push(repo, *args):
-    r = run(["git", "push", *args], cwd=repo.top, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"), timeout=600)
+    r = run(["git", "push", *args], cwd=repo.top, env=dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never"), timeout=600)
     if r.returncode != 0:
         text = r.stderr.strip()
         hint = "sign in to git first (sdd doctor shows what is missing)" if re.search(r"(?i)password|authentic|permission|403|denied", text) else ""
@@ -170,17 +170,17 @@ def push(repo, *args):
 def update_from_base(repo, t):
     """Bring the base branch in when it moved on, so the pull request is judged against today's code. True when it did."""
     remote, base = repo.cfg["repo"]["remote"], repo.base_ref()
-    r = run(["git", "fetch", "--quiet", remote, repo.cfg["repo"]["base_branch"]], cwd=repo.top, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
-    if r.returncode != 0:
-        raise SddError(f"could not fetch {base}: {r.stderr.strip()}", RULE, "check the network and the git sign-in (sdd doctor)")
+    wrong = fetch(repo.top, remote, repo.cfg["repo"]["base_branch"])
+    if wrong:
+        raise SddError(f"could not fetch {base}: {wrong}", RULE, "check the network and the git sign-in (sdd doctor)")
     if git_ok(["merge-base", "--is-ancestor", base, "HEAD"], repo.top):
         return False
-    r = run(["git", "merge", "--no-edit", "--quiet", base], cwd=repo.top)
+    r = run(["git", "merge", "--ff", "--no-edit", "--quiet", base], cwd=repo.top)
     if r.returncode != 0:
         files = repo.git("diff", "--name-only", "--diff-filter=U", check=False) or ""
         git(["merge", "--abort"], repo.top, check=False)
         raise SddError(f"{base} moved on and conflicts with this branch in: {', '.join(files.split()) or r.stderr.strip()}", RULE,
-                       f"git merge {base}, resolve the files, commit, sdd check")
+                       f"git merge --ff {base}, resolve the files, commit, sdd check")
     say(f"merged {base} into {t['branch']}")
     return True
 
@@ -191,7 +191,7 @@ def stage_branch(repo, t, stage):
     if source == t["branch"]:
         return source
     remote = repo.cfg["repo"]["remote"]
-    run(["git", "fetch", "--quiet", remote, source], cwd=repo.top, env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+    fetch(repo.top, remote, source)
     known = repo.git("rev-parse", "--verify", "--quiet", f"refs/heads/{source}", check=False)
     pushed = repo.git("rev-parse", "--verify", "--quiet", f"refs/remotes/{remote}/{source}", check=False)
     if not known and not pushed:
@@ -204,7 +204,7 @@ def stage_branch(repo, t, stage):
         git(["worktree", "add", "--quiet", tmp, source], repo.top)
         if pushed:
             git(["merge", "--ff-only", "--quiet", f"{remote}/{source}"], tmp, check=False)
-        r = run(["git", "merge", "--no-edit", "--quiet", t["branch"]], cwd=tmp)
+        r = run(["git", "merge", "--ff", "--no-edit", "--quiet", t["branch"]], cwd=tmp)
         if r.returncode != 0:
             raise SddError(f"{t['branch']} doesn't merge cleanly into {source}: {r.stdout.strip()}", RULE, "a person resolves conflicts on an environment branch")
     finally:

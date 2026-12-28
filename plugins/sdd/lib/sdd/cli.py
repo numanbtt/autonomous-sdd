@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import signal
 import sys
 
 from . import VERSION
@@ -155,6 +156,10 @@ def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
+    try:
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))      # so that everything started here is ended as well
+    except ValueError:
+        pass
     ap = build()
     a = ap.parse_args(argv)
     if not a.command:

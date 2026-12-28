@@ -259,9 +259,11 @@ class Gates(Walk):
         self.answer("security")
         self.assertIn("review/fix", self.s("next"))
         self.assertIn("fix it, or reject it", self.s("review", "resolve", "F1", "--as", "deferred", "--note", "later is fine, really", code=1))
+        self.assertIn("nothing has changed since", self.s("review", "resolve", "F1", "--as", "fixed", "--note", "restored the line", code=1))
         self.edit("shop/orders.py", "    total = order_total(order_id)\n", '    total = order_total(order_id)\n    AUDIT.append(("checkout", order_id))\n', root=self.wt)
         self.commit("fix(orders): keep the audit entry (review)", cwd=self.wt)
-        self.s("review", "resolve", "F1", "--as", "fixed", "--note", "restored")
+        self.assertIn("say what you did", self.s("review", "resolve", "F1", "--as", "fixed", code=1))
+        self.s("review", "resolve", "F1", "--as", "fixed", "--note", "restored the line")
         self.assertIn("followup", self.s("review", "status", code=1))           # a serious finding was fixed: somebody looks again
         self.answer("followup", verdict="kept")
         self.assertIn("check has not passed", self.s("step", "done", "review", code=1))

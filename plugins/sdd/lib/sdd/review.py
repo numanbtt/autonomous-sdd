@@ -60,10 +60,24 @@ def missing(repo, t):
     if t["reviews"] and not todo:
         files, lines = uncovered(repo, t)
         again = any(r["kind"] == "followup" for r in t["review_log"])
-        serious = any(f["state"] == "fixed" and f["severity"] in ("critical", "high") for f in t["findings"])
-        if lines > FOLLOW_UP_LINES or lines and not again and (serious or lines > SMALL_FIX):
+        if lines > FOLLOW_UP_LINES or lines and not again and lines > SMALL_FIX:
             todo.append(f"{lines} product line(s) changed after the review ({', '.join(files[:4])}): a followup review must look at them")
+        elif unconfirmed(t):
+            todo.append(f"nobody has confirmed yet that {natural(unconfirmed(t))} is fixed: a followup review must look at it")
     return todo
+
+
+def unconfirmed(t):
+    """Serious findings somebody says are fixed, and no reviewer has looked since."""
+    return [f["id"] for f in t["findings"] if f["state"] == "fixed" and f["severity"] in ("critical", "high")
+            and not any(r["kind"] == "followup" for r in t["review_log"][f.get("looked", 0):])]
+
+
+def changed_since(repo, t, commit):
+    """Did anything change that could have fixed a finding? The state file and its generated page don't count."""
+    own = {f"{repo.cfg['paths']['features']}/{t['name']}/{f}" for f in ("task.json", "task.md")}
+    names = repo.git("diff", "--name-only", "-z", commit, "HEAD").split("\0") + repo.git("diff", "--name-only", "-z", "HEAD").split("\0")
+    return any(n and n not in own for n in names)
 
 
 # ------------------------------------------------------------------ the ledger
@@ -257,7 +271,7 @@ def submit(repo, t, kind, data):
     for f in findings:
         n += 1
         t["findings"].append({"id": f"F{n}", "review": kind, "severity": f["severity"], "file": f["file"], "line": f["line"], "title": f["title"].strip(),
-                              "why": f["why"].strip(), "fix": f["fix"].strip(), "state": "noted" if f["severity"] == "low" else "open", "note": ""})
+                              "why": f["why"].strip(), "fix": f["fix"].strip(), "state": "noted" if f["severity"] == "low" else "open", "note": "", "seen": repo.git("rev-parse", "HEAD")})
     by_id = {e["id"]: e for e in entries}
     t["review_log"].append({
         "kind": kind, "round": round_, "at": now(), "base": start, "head": repo.git("rev-parse", "HEAD"), "patch": own_patch(repo),
@@ -305,9 +319,11 @@ def cmd_review(a):
             serious = f["severity"] in ("critical", "high")
             if serious and a.outcome == "deferred":
                 raise SddError(f"{fid} is {f['severity']}: fix it, or reject it with the evidence that it is wrong", RULE)
-            if a.outcome != "fixed" and len((a.note or "").strip()) < 15:
-                raise SddError(f"{fid}: say why in --note", RULE)
-            f["state"], f["note"] = a.outcome, (a.note or "").strip()
+            if len((a.note or "").strip()) < (10 if a.outcome == "fixed" else 15):
+                raise SddError(f"{fid}: say {'what you did' if a.outcome == 'fixed' else 'why'} in --note", RULE)
+            if a.outcome == "fixed" and f.get("seen") and not changed_since(repo, t, f["seen"]):
+                raise SddError(f"{fid} can't be fixed: nothing has changed since it was reported", RULE, "fix it and commit, or reject it with the evidence that it is wrong")
+            f["state"], f["note"], f["looked"] = a.outcome, (a.note or "").strip(), len(t["review_log"])
             if serious and a.outcome == "rejected":
                 task.add_decision(t, "review", f"Reviewer reported ({f['severity']}): {f['title']} at {f['file']}:{f['line']}. Is it wrong?", f"Rejected: {f['note']}", "review", "medium", True, f"{f['file']}: {f['fix']}")
         task.save(repo, t)

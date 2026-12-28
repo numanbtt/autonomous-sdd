@@ -301,6 +301,12 @@ class Gates(Walk):
         out = self.s("pr", "open", code=1)
         self.assertIn("changed after the review (shop/extra.py)", out)
         self.assertIn("check has not passed", out)
+        self.assertIn("review brief --kind followup", self.s("next"))            # `next` and `pr open` agree
+        self.answer("followup", verdict="kept")
+        self.assertIn("Run: sdd check", self.s("next"))
+        self.s("check")
+        self.assertIn("sdd pr open", self.s("next"))
+        self.s("pr", "open")
 
     def test_xs_is_short_and_a_risk_makes_it_longer(self):
         self.start(size="XS", kind="chore", title="Rename the readme")

@@ -5,7 +5,7 @@ orchestrator only has to do what this prints and call it again.
 """
 from __future__ import annotations
 
-from . import review, task
+from . import check, review, task
 from .core import Repo, natural, say
 
 RUNNER, TESTS = "sdd:step-runner", "sdd:test-author"
@@ -30,6 +30,10 @@ def upcoming(repo, t):
         return {"state": "blocked", "step": "", "agents": [], "then": f"This task waits for a person: {why}"}
     step = next((s for s in t["order"] if t["steps"][s] == "todo"), None)
     if step is None:
+        if review.missing(repo, t):            # code changed after everything was done: reviewers' comments, answered decisions
+            return reviewing(repo, t, "review")
+        if not check.is_green(repo):
+            return {"state": "check", "step": "", "agents": [], "then": "The code changed since the last full check. Run: sdd check, then sdd next"}
         if not t["prs"]:
             return {"state": "open-pr", "step": "", "agents": [], "then": "Every step is done. Open the pull request yourself, in this conversation: sdd pr open"}
         stages = repo.cfg["pr_stages"]
@@ -47,18 +51,23 @@ def upcoming(repo, t):
                 "then": "When it is back, commit its files with git (`test(<scope>): ...`), then run: sdd step done tests, then sdd next. "
                         "If it reports that nothing can be tested: sdd step skip tests --why \"<its reason>\""}
     if step == "review":
-        done = {r["kind"] for r in t["review_log"]}
-        waiting = [k for k in t["reviews"] if k not in done]
-        if waiting:
-            agents = [agent(repo, t, REVIEWERS[k], "review", f"Run `sdd review brief --kind {k}` there, do that review, and submit it as the brief says.") for k in waiting]
-            return {"state": "run", "step": step, "agents": agents, "then": "When all are back, run: sdd next"}
-        if any(f["state"] == "open" for f in t["findings"]):
-            return {"state": "run", "step": step, "agents": [runner(repo, t, "fix")], "then": "When it is back, run: sdd next"}
-        if review.missing(repo, t):
-            a = agent(repo, t, REVIEWERS["followup"], "review", "Code changed after the review. Run `sdd review brief --kind followup` there, do that review, and submit it as the brief says.")
-            return {"state": "run", "step": step, "agents": [a], "then": "When it is back, run: sdd next"}
-        return {"state": "close", "step": step, "agents": [], "then": "Every review is in and every finding has an outcome. Run: sdd step done review, then sdd next"}
+        return reviewing(repo, t, step)
     return {"state": "run", "step": step, "agents": [runner(repo, t, step)], "then": "When it is back, run: sdd next"}
+
+
+def reviewing(repo, t, step):
+    """Which reviewers, which fixes, or another look."""
+    done = {r["kind"] for r in t["review_log"]}
+    waiting = [k for k in t["reviews"] if k not in done]
+    if waiting:
+        agents = [agent(repo, t, REVIEWERS[k], "review", f"Run `sdd review brief --kind {k}` there, do that review, and submit it as the brief says.") for k in waiting]
+        return {"state": "run", "step": step, "agents": agents, "then": "When all are back, run: sdd next"}
+    if any(f["state"] == "open" for f in t["findings"]):
+        return {"state": "run", "step": step, "agents": [runner(repo, t, "fix")], "then": "When it is back, run: sdd next"}
+    if review.missing(repo, t):
+        a = agent(repo, t, REVIEWERS["followup"], "review", "Code changed after the review. Run `sdd review brief --kind followup` there, do that review, and submit it as the brief says.")
+        return {"state": "run", "step": step, "agents": [a], "then": "When it is back, run: sdd next"}
+    return {"state": "close", "step": step, "agents": [], "then": "Every review is in and every finding has an outcome. Run: sdd step done review, then sdd next"}
 
 
 def tests_brief(repo, t):

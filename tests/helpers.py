@@ -15,7 +15,9 @@ PLUGIN = ROOT / "plugins" / "sdd"
 sys.path.insert(0, str(PLUGIN / "lib"))
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "t@example.com",
-           "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "SDD_TODAY": "2030-01-31", "PYTHONDONTWRITEBYTECODE": "1"}
+           "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "SDD_TODAY": "2030-01-31", "PYTHONDONTWRITEBYTECODE": "1",
+           # no housekeeping in the background: it would write into a folder that is being deleted
+           "GIT_CONFIG_COUNT": "2", "GIT_CONFIG_KEY_0": "gc.auto", "GIT_CONFIG_VALUE_0": "0", "GIT_CONFIG_KEY_1": "maintenance.auto", "GIT_CONFIG_VALUE_1": "false"}
 
 SHOP = {
     "shop/__init__.py": "", "shop/billing/__init__.py": "", "tests/__init__.py": "",

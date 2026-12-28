@@ -11,9 +11,9 @@ import tempfile
 
 from . import check, config, hosts, review, risk, store, task
 from .core import RULE, Repo, SddError, git, git_ok, natural, read, run, say
+from .hosts import ANSWER
 from .tree import fingerprint, fits, size
 
-ANSWER = "<!-- answered with sdd -->"     # marks our own comments, so the next round starts after them
 
 # ------------------------------------------------------------------ gates
 

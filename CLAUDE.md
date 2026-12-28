@@ -9,7 +9,7 @@ A marketplace (`.claude-plugin/marketplace.json`) with the plugin `sdd` in `plug
 | `plugins/sdd/skills/`, `agents/` | the texts agents follow; `sdd guide <skill>[/<reference>]` prints them |
 | `plugins/sdd/templates/`, `config/` | document templates, default rules |
 | `plugins/sdd/hooks/` | runs `sdd hook pre-tool` before shell commands |
-| `tests/` | `python tests/run.py [part of a name]`, about 30 seconds |
+| `tests/` | `python tests/run.py [part of a name]`, about 20 seconds. With `SDD_TEST_AZURE_EXTENSIONS=<folder of the azure-devops extension>` the Azure path also runs through the real `az` |
 
 ## Principles
 - **What a rule can decide belongs in the program; what needs judgement belongs in a skill.** An agent's claim is never evidence: the program looks for itself.

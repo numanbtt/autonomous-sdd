@@ -1,5 +1,6 @@
 """One task's whole life on a throwaway repository, with stand-ins for gh, az and glab."""
 import json
+import os
 import re
 import threading
 import unittest
@@ -451,6 +452,7 @@ class Stages(Walk):
         self.files({"answer.md": "Because."})
         self.s("pr", "answer", "--file", str(self.app / "answer.md"))
         self.assertIn("Because.", self.server()["answers"][0])
+        self.assertIn("no new comments", self.s("pr", "comments"))
         self.assertIn("nobody pushes straight to staging", self.hook("git push origin staging"))
         self.assertIn("is an environment, not a source", self.hook("git merge origin/staging", cwd=self.wt))
 
@@ -462,6 +464,53 @@ class Stages(Walk):
         body = self.server()["prs"][0]["description"]
         self.assertLessEqual(len(body), 4000)
         self.assertIn("AC1", body)
+
+
+@unittest.skipUnless(os.environ.get("SDD_TEST_AZURE_EXTENSIONS"), "set SDD_TEST_AZURE_EXTENSIONS to a folder that holds the azure-devops extension of the az tool")
+class WithTheRealAzureTool(Walk):
+    """The same path as Stages, but through the real `az`, against an imitation of Azure DevOps."""
+    cfg_over, ticket = Stages.cfg_over, "AB#31"
+
+    def setUp(self):
+        from tests import azure_server
+        super().setUp()
+        (self.bin / "az").unlink()
+        self.azure = azure_server.start(self.tmp)
+        proxy = f"http://127.0.0.1:{self.azure.server_address[1]}"
+        self.env.update(AZURE_CONFIG_DIR=str(self.tmp / "azure"), AZURE_EXTENSION_DIR=os.environ["SDD_TEST_AZURE_EXTENSIONS"], AZURE_DEVOPS_CACHE_DIR=str(self.tmp / "cache"), AZURE_DEVOPS_EXT_PAT="not-a-real-token",
+                        AZURE_CORE_COLLECT_TELEMETRY="no", HTTPS_PROXY=proxy, https_proxy=proxy, REQUESTS_CA_BUNDLE=str(self.tmp / "cert.pem"))
+
+    def tearDown(self):
+        self.azure.shutdown()
+        super().tearDown()
+
+    def test_ticket_to_pull_requests(self):
+        self.assertIn("ready", self.sdd("doctor"))
+        out = self.sdd("ticket", "show", "31")
+        for part in ("## AB#31 — Totals are wrong – ünïcode", "Open the order", "Acceptance criteria:\nTotal is right", "Comment, Sam 2030-01-02: Only with tax"):
+            self.assertIn(part, out)
+        self.whole()
+        self.edit(self.dir + "/pr.md", "An empty order can't be checked out any more.", 'An empty order can\'t be "checked out" & it\'s <gone>: 100 % ünïcode, @at, `tick`, $HOME.', root=self.wt)
+        self.s("save", "-m", "text")
+        self.s("decide", "--question", "Refuse or warn?", "--decision", "Refuse")
+        self.assertIn("(draft)", self.s("pr", "open"))
+        pr = self.azure.prs[0]
+        self.assertEqual((pr["title"], pr["isDraft"], pr["targetRefName"], [w["id"] for w in pr["workItemRefs"]]), ("[staging] fix(orders): refuse to check out an empty order (AB#31)", True, "refs/heads/staging", ["31"]))
+        self.assertIn('An empty order can\'t be "checked out" & it\'s <gone>: 100 % ünïcode, @at, `tick`, $HOME.', pr["description"])
+        self.assertIn("| ✅ AC1 | Given an empty order", pr["description"])
+        self.assertIn("Eve 2030-02-01 on shop/orders.py:4:\n   why?", self.s("pr", "comments"))
+        self.files({"answer.md": 'Because "it" is – ünïcode.'})
+        self.s("pr", "answer", "--file", str(self.app / "answer.md"))
+        self.assertIn('Because "it" is – ünïcode.', self.azure.threads[-1]["comments"][0]["content"])
+        self.assertIn("no new comments", self.s("pr", "comments"))
+        self.s("decide", "--resolve", "1")
+        self.s("save", "-m", "resolved")
+        self.assertIn("updated", self.s("pr", "open"))
+        self.assertNotIn("Refuse or warn?", self.azure.prs[0]["description"])
+        self.s("pr", "publish")
+        self.assertFalse(self.azure.prs[0]["isDraft"])
+        self.s("pr", "open", "--stage", "live", "--confirmed", "Sam tried it on staging")
+        self.assertEqual((len(self.azure.prs), self.azure.prs[1]["targetRefName"]), (2, "refs/heads/main"))
 
 
 class OnGitLab(Walk):

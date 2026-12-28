@@ -11,6 +11,9 @@ from ..accounts import call
 from ..core import SddError
 
 
+ANSWER = "<!-- answered with sdd -->"     # marks our own comments, so the next round of comments starts after them
+
+
 @contextmanager
 def text_files(**parts):
     """Long texts go through files: no shell, code page or argument limit can change them."""
@@ -181,7 +184,8 @@ class AzureRepos(Host):
                     f"project={self.cfg['project']}", f"repositoryId={self.cfg['repository']}", f"pullRequestId={pr['id']}", what="reading the comments")
         out = []
         for th in d.get("value", []):
-            if th.get("isDeleted") or th.get("status") in ("fixed", "closed", "wontFix", "byDesign"):
+            ours = any(ANSWER in (c.get("content") or "") for c in th.get("comments", []))
+            if th.get("isDeleted") or th.get("status") in ("fixed", "closed", "wontFix", "byDesign") and not ours:
                 continue
             at = th.get("threadContext") or {}
             where = f"{at.get('filePath', '').lstrip('/')}:{(at.get('rightFileStart') or {}).get('line', '')}" if at.get("filePath") else ""

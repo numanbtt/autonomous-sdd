@@ -61,7 +61,7 @@ Approve, merge or close a pull request. Push to a protected branch, force-push, 
 | | Code and pull requests | Tickets | Tested |
 |---|---|---|---|
 | GitHub | yes | GitHub Issues | on a real repository |
-| Azure DevOps | yes | Azure Boards | against a simulated server |
+| Azure DevOps Services | yes | Azure Boards | with the real `az` tool against a simulated server |
 | GitLab | yes | GitLab Issues | against a simulated server |
 | Jira | – | yes | on sample data only |
 | Anything else | pushes the branch and writes the text | pass the request as text | – |

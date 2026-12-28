@@ -58,7 +58,7 @@ elif name == "devops invoke" and get("--http-method") == "POST":
     s.setdefault("answers", []).append(json.load(open(get("--in-file"), encoding="utf-8"))["comments"][0]["content"])
     out = {}
 elif name == "devops invoke":
-    out = {"value": [{"status": "active", "threadContext": {"filePath": "/shop/orders.py", "rightFileStart": {"line": 4}}, "comments": [{"commentType": "text", "author": {"displayName": "Eve"}, "publishedDate": "2030-02-01T00:00:00Z", "content": "why?"}]},
+    out = {"value": [{"status": "closed", "comments": [{"commentType": "text", "author": {"displayName": "Me"}, "publishedDate": "2030-02-03T00:00:00Z", "content": x}]} for x in s.get("answers", [])] + [{"status": "active", "threadContext": {"filePath": "/shop/orders.py", "rightFileStart": {"line": 4}}, "comments": [{"commentType": "text", "author": {"displayName": "Eve"}, "publishedDate": "2030-02-01T00:00:00Z", "content": "why?"}]},
                      {"status": "fixed", "comments": [{"commentType": "text", "content": "old"}]}]}
 else:
     out = {}

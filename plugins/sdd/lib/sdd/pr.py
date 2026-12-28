@@ -11,9 +11,9 @@ import shutil
 import tempfile
 
 from . import check, config, hosts, review, risk, store, task
-from .core import RULE, Repo, SddError, fetch, git, git_ok, natural, read, run, say
-from .hosts import ANSWER
-from .tree import fingerprint, fits, show, size
+from .core import RULE, Repo, SddError, fetch, git, git_ok, load_json, matcher, natural, read, run, say
+from .hosts import ANSWER, NOT_YET
+from .tree import fingerprint, fits, show, size, tree_of
 
 
 # ------------------------------------------------------------------ gates
@@ -38,6 +38,8 @@ def push_problems(repo, t, ref="HEAD"):
 def ready_problems(repo, t):
     """Everything push_problems asks, plus every step done and every review covering the final code."""
     out = [f"step {s} is not done" for s in t["order"] if t["steps"][s] == "todo"]
+    need = set(config.route(repo.cfg, t["size"], t["risk"], t["type"], t.get("override"))[2]) - {r["kind"] for r in t["review_log"]} - set(t["reviews"])
+    out += [f"the {k} review is missing, and this size and risk need it" for k in sorted(need)]
     out += review.missing(repo, t)
     return out + push_problems(repo, t)
 
@@ -55,37 +57,65 @@ def parts(repo, t):
     return title, {k.strip().lower(): v.strip() for k, v in re.findall(r"^## ([^\n]+)\n(.*?)(?=^## |\Z)", text, re.M | re.S)}
 
 
+OURS = ("<!-- sdd:text (kept up to date by sdd; write above or below it) -->", "<!-- sdd:text-end -->")
 RULES = {".sdd/config.json": "the rules of the process", ".sdd/baseline.json": "the list of failures that are accepted", ".mcp.json": "the tools an agent may use",
          ".claude/settings.json": "what an agent may do without asking", ".worktreeinclude": "files copied into each task's folder"}
 
 
 def rule_changes(repo, base):
     """What this task changed about the very rules it was judged by. A person has to see that first."""
-    names = [n for n in repo.git("diff", "--name-only", "-z", base, "HEAD").split("\0") if n]
-    out = [f"`{n}`: {RULES[n]}" for n in names if n in RULES] + [f"`{n}`: runs by itself in agents' sessions" for n in names if n.startswith(".claude/hooks/")]
+    tree = tree_of(repo)                                    # with what isn't committed yet
+    names = [n for n in repo.git("diff", "--name-only", "-z", base, tree).split("\0") if n]
+    agents = matcher([".claude/hooks/**", ".claude/agents/**", ".claude/skills/**", ".claude/commands/**", ".husky/**", "lefthook.y*ml", ".pre-commit-config.yaml"])
+    out = [f"`{n}`: {RULES[n]}" for n in names if n in RULES] + [f"`{n}`: works by itself in later sessions or commits" for n in names if agents(n)]
+    out += [f"`{n}`: what every agent is told" for n in names if n.rsplit("/", 1)[-1] in ("CLAUDE.md", "AGENTS.md")]
     cmd = config.command(repo.cfg, "check")
-    if "package.json" in names and re.search(r"\b(?:npm|pnpm|yarn|bun)\b", cmd):
-        def scripts(text):
-            try:
-                return json.loads(text or "{}").get("scripts", {})
-            except ValueError:
-                return {}
-        old, new = scripts(show(repo, base, "package.json")), scripts(show(repo, "HEAD", "package.json"))
+
+    def scripts(ref, path):
+        try:
+            return json.loads(show(repo, ref, path) or "{}").get("scripts", {})
+        except ValueError:
+            return {}
+    for path in [n for n in names if n.rsplit("/", 1)[-1] == "package.json"] if re.search(r"\b(?:npm|pnpm|yarn|bun)\b", cmd) else []:
+        old, new = scripts(base, path), scripts(tree, path)
         for name in sorted(set(old) | set(new)):
             if old.get(name) != new.get(name) and re.search(rf"(?<![\w:-]){re.escape(re.sub('^(pre|post)', '', name))}(?![\w:-])", cmd):
-                out.append(f"`package.json`, script `{name}`: was `{old.get(name, 'not there')}`, is `{new.get(name, 'gone')}`")
+                out.append(f"`{path}`, script `{name}`: was `{old.get(name, 'not there')}`, is `{new.get(name, 'gone')}`")
     for n in names:
-        if n != "package.json" and (re.search(rf"(?<![\w/.-])(?:\./)?{re.escape(n)}(?![\w/.-])", cmd) or n in ("Makefile", "makefile", "justfile") and re.search(r"\b(?:make|just)\b", cmd)):
+        if not n.endswith("package.json") and (re.search(rf"(?<![\w/.-])(?:\./)?{re.escape(n)}(?![\w/.-])", cmd) or n in ("Makefile", "makefile", "justfile") and re.search(r"\b(?:make|just)\b", cmd)):
             out.append(f"`{n}`: part of the check")
     return out
+
+
+def private_rules_changed(repo):
+    """In private mode a changed rule shows in no diff, and it applies to every later task."""
+    was = repo.gitdir / "sdd-base" / config.CONFIG
+    return repo.cfg["docs_mode"] == "private" and was.is_file() and load_json(was) != load_json(repo.top / config.CONFIG)
+
+
+def code(text):
+    """Text from outside, shown as it is: `fixes #45` in a ticket's title must not close #45."""
+    return "`" + re.sub(r"\s+", " ", str(text)).replace("`", "'").strip() + "`" if re.search(r"#\d|[<@\[]", str(text)) else re.sub(r"\s+", " ", str(text)).strip()
+
+
+def wrap(body):
+    return f"{OURS[0]}\n{body}\n{OURS[1]}"
+
+
+def blend(now_, body):
+    """Our text in place of our earlier text; everything people wrote around it stays."""
+    if OURS[0] in now_ and OURS[1] in now_:
+        return now_[:now_.index(OURS[0])] + wrap(body) + now_[now_.index(OURS[1]) + len(OURS[1]):]
+    return wrap(body)
 
 
 def table(head, rows):
     return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(task.cell(c) for c in r) + " |" for r in rows])
 
 
-def compose(repo, t, stage, host):
-    """The title and description, shortened from the end when the host limits their length."""
+def compose(repo, t, stage, host, room=0):
+    """The title and description, shortened from the end when the host limits their length (`room`: what people wrote)."""
+    limit = host.limit - len(wrap("")) - room
     title, own = parts(repo, t)
     last = stage is repo.cfg["pr_stages"][-1]
     delivered = [k for k in t["tickets"] if not k.get("dropped")]
@@ -101,10 +131,13 @@ def compose(repo, t, stage, host):
     rules = rule_changes(repo, repo.merge_base())
     if rules:
         blocks.append((1, "This changes the rules it was checked by", "Please look at these first.\n\n" + "\n".join("- " + r for r in rules)))
+    settled = [d for d in t["decisions"] if d.get("resolved")]
+    if settled:
+        blocks.append((3, "Settled by a person", "\n".join(f"- {d['question']} → {d['decision']} ({d.get('settled') or 'kept as it was'})" for d in settled)))
     blocks.append((1, "What", own.get("what", "")))
     why = own.get("why", "")
     if delivered:
-        why += ("\n\n" if why else "") + "\n".join(f"{host.reference(k, last)}" + (f": {k['title']}" if k.get("title") else "") for k in delivered)
+        why += ("\n\n" if why else "") + "\n".join(f"{host.reference(k, last)}" + (f": {code(k['title'])}" if k.get("title") else "") for k in delivered)
     blocks.append((1, "Why", why))
     dropped = [k for k in t["tickets"] if k.get("dropped")]
     if dropped:
@@ -126,7 +159,24 @@ def compose(repo, t, stage, host):
         blocks.append((2, "Acceptance criteria", table(("", "Criterion", "Proof, or what a person must check"), rows)))
     stamp = check.is_green(repo) or {}
     known = stamp.get("known_failures") or []
-    lines = [f"- Check: `{config.command(repo.cfg, 'check')}` passed" + (f", apart from {len(known)} failure(s) that already exist on `{repo.cfg['repo']['base_branch']}`: {', '.join(known[:5])}" if known else "")]
+    lines = []
+    if t["approved"]:
+        lines.append("- Approved by a person beforehand: " + "; ".join(t["approved"]))
+    if t["steps"]["tests"] == "skipped" and t["notes"].get("tests"):
+        lines.append(f"- **No tests were written:** {t['notes']['tests']}")
+    if t.get("override") == "lite":
+        lines.append("- **The shortest route was chosen by hand** (`--lite`): no plan, and only the reviews that risk demands.")
+    for e in t["log"]:
+        if e["step"].startswith("stage ") and last:
+            lines.append(f"- {e['what'][0].upper()}{e['what'][1:]}")
+    _, _, unsure = risk.scan(repo, repo.merge_base(), "HEAD")
+    if unsure:
+        lines.append("- The risk scan couldn't decide: " + "; ".join(u.strip() for u in unsure[:5]))
+    seen = t["review_log"][-1] if t["review_log"] else None
+    late, n = review.uncovered(repo, t) if seen else ([], 0)
+    if late:
+        lines.append(f"- {n} line(s) changed after the last review: {', '.join(late[:5])}")
+    lines += [f"- Check: `{config.command(repo.cfg, 'check')}` passed" + (f", apart from {len(known)} failure(s) that already exist on `{repo.cfg['repo']['base_branch']}`: {', '.join(known[:5])}" if known else "")]
     for r in t["review_log"]:
         n = {k: v for k, v in r["counts"].items() if v}
         lines.append(f"- {r['kind'].capitalize()} review: " + (", ".join(f"{v} {k}" for k, v in n.items()) + " found" if n else "nothing found"))
@@ -150,10 +200,10 @@ def compose(repo, t, stage, host):
         return "\n\n".join([f"## {h}\n{b}" for p, h, b in blocks if b.strip() and p <= keep] + ([foot] if foot else []))
     body = text(3)
     for keep in (2, 1):
-        if len(body) > host.limit:
+        if len(body) > limit:
             body = text(keep)
-    if len(body) > host.limit:
-        body = body[:host.limit - 60].rsplit("\n", 1)[0] + "\n\n(Shortened. The full text is in the task notes.)"
+    if len(body) > limit:
+        body = body[:max(200, limit - 60)].rsplit("\n", 1)[0] + "\n\n(Shortened. The full text is in the task notes.)"
     return title, body
 
 
@@ -225,6 +275,8 @@ def open_pr(repo, t, flag="", confirmed="", dry=False):
         before = stages[i - 1]
         if not any(p["target"] == before["target"] for p in t["prs"]):
             raise SddError(f"the {before['target']} stage has no pull request yet", RULE)
+        if confirmed:
+            task.alone("confirm a stage")
         if not confirmed:
             raise SddError(f"a person must confirm first: {stage['gate'] or before['target'] + ' is verified'}", RULE, "then add --confirmed \"who said so and what was checked\"")
         t["log"].append({"at": task.now(), "step": f"stage {stage['target']}", "what": f"confirmed: {confirmed}"})
@@ -232,6 +284,11 @@ def open_pr(repo, t, flag="", confirmed="", dry=False):
     if not dry:
         host.account()
     task.clean_product(repo)
+    if not dry:                            # what is judged and described below is exactly what will be pushed
+        task.save(repo, t)
+        store.save(repo, f"{t['name']}, for review", t)
+        if private_rules_changed(repo):
+            say("NOTE: this task changed .sdd/config.json. Nobody sees that in the pull request, and it applies to every later task here.")
     if not dry and t["steps"]["finish"] == "done":
         try:
             if update_from_base(repo, t):
@@ -255,7 +312,7 @@ def open_pr(repo, t, flag="", confirmed="", dry=False):
         return None
     if i > 0:
         task.save(repo, t)
-    store.save(repo, f"{t['name']}, for review", t)
+        store.save(repo, f"{t['name']}, for review", t)
     source = stage_branch(repo, t, stage)
     if source != t["branch"] and fingerprint(repo, source) != fingerprint(repo, "HEAD"):
         say(f"{source} also holds {stage['target']}'s own changes, so the check runs on it")
@@ -267,10 +324,17 @@ def open_pr(repo, t, flag="", confirmed="", dry=False):
     pr = host.find(source, stage["target"])
     known = next((p for p in t["prs"] if p["target"] == stage["target"]), None)
     if pr:
-        pr = dict(host.update(pr, title, body), updated=True)
+        now_title, now_body = host.current(pr)
+        theirs = known and known.get("title") and now_title not in (known["title"], NOT_YET + known["title"])
+        around = len(blend(now_body, "")) - len(wrap(""))
+        body = compose(repo, t, stage, host, around)[1]
+        if not theirs and draft and now_title.startswith(NOT_YET):
+            title = NOT_YET + title
+        pr = dict(host.update(pr, now_title if theirs else title, blend(now_body, body)), updated=True)
+        title = now_title if theirs else title
     else:
-        pr = host.create(title, body, source, stage["target"], draft, [k for k in t["tickets"] if not k.get("dropped")])
-    record = {"stage": stage["flag"], "target": stage["target"], "source": source, "id": pr["id"], "url": pr["url"], "draft": pr["draft"]}
+        pr = host.create(title, wrap(body), source, stage["target"], draft, [k for k in t["tickets"] if not k.get("dropped")])
+    record = {"stage": stage["flag"], "target": stage["target"], "source": source, "id": pr["id"], "url": pr["url"], "draft": pr["draft"], "title": title.replace(NOT_YET, "", 1)}
     t["prs"] = [p for p in t["prs"] if p is not known] + [record]
     task.save_prs(repo, t)
     if pr.get("manual"):
@@ -286,7 +350,7 @@ def open_pr(repo, t, flag="", confirmed="", dry=False):
 
 def unanswered(host, p, every=False):
     """(comments nobody answered yet, how many were answered before)"""
-    rows = host.comments(p)
+    rows = [dict(c, text=c["text"] if ANSWER in c["text"] else re.sub(r"<!--.*?(?:-->|\Z)", "", c["text"], flags=re.S)) for c in host.comments(p)]
     since = max((c["at"] for c in rows if ANSWER in c["text"]), default="")
     theirs = [c for c in rows if ANSWER not in c["text"]]
     new = [c for c in theirs if every or c["at"] > since]
@@ -306,6 +370,7 @@ def cmd_pr(a):
         say("not ready" if problems else "ready: sdd pr open")
         return RULE if problems else 0
     if a.action == "publish":
+        task.alone("publish a pull request")
         if task.blocking(t):
             raise SddError(f"blocking decisions are still open: {natural('#' + str(d['id']) for d in task.blocking(t))}", RULE, "a person resolves them: sdd decide --resolve N --decision \"...\"")
         host = hosts.for_repo(repo)

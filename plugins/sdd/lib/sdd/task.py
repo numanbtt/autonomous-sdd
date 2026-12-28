@@ -105,7 +105,7 @@ def summary(t):
     out = ["| | |", "|---|---|"] + [f"| {k} | {cell(v)} |" for k, v in rows]
     if t["decisions"]:
         out += ["", "### Decisions made without a person", "", "| # | Step | Question | Decision | Basis | Confidence | Blocking | If wrong, change |", "|---|---|---|---|---|---|---|---|"]
-        out += ["| " + " | ".join(cell(x) for x in (d["id"], d["step"], d["question"], d["decision"], d["basis"], d["confidence"],
+        out += ["| " + " | ".join(cell(x) for x in (d["id"], d["step"], d["question"], d["decision"] + (f" — settled by a person: {d['settled']}" if d.get("settled") else ""), d["basis"], d["confidence"],
                                                    f"replaced by {d['replaced_by']}" if d.get("replaced_by") else "resolved" if d.get("resolved") else "**yes**" if d["blocking"] else "no", d["if_wrong"])) + " |" for d in t["decisions"]]
     if t["findings"]:
         out += ["", "### Review findings", "", "| # | Review | Severity | Where | Finding | Outcome |", "|---|---|---|---|---|---|"]
@@ -273,6 +273,12 @@ def blocking(t):
 
 # ------------------------------------------------------------------ step rules
 
+def alone(what):
+    """A session nobody is watching can't act for a person."""
+    if os.environ.get("SDD_UNATTENDED"):
+        raise SddError(f"this session runs without a person, so it can't {what}", RULE, "sdd task block --why \"...\" says what a person has to decide")
+
+
 def require(ok, message, hint=""):
     if not ok:
         raise SddError(message, RULE, hint)
@@ -413,6 +419,7 @@ def cmd_task(a):
         if left and t["order"].index(left[0]) < t["order"].index(step):
             say(f"{left[0]} now comes before {step}. Commit what builds and stop here; whoever runs this task continues with `sdd next`.")
     elif a.action == "approve":
+        alone("approve something")
         require(a.why, "name what was approved: --why \"money: ...\"")
         t["approved"].append(a.why)
         if t["status"] == "blocked":
@@ -461,10 +468,10 @@ def cmd_decide(a):
     repo = Repo()
     t = current(repo, a.name)
     if a.resolve:
+        alone("settle a decision")
         d = next((d for d in t["decisions"] if d["id"] == a.resolve), None)
         require(d, f"no decision number {a.resolve}")
-        d["resolved"] = True
-        d["decision"] += f" — resolved by a person: {a.decision}" if a.decision else ""
+        d["resolved"], d["settled"] = True, a.decision or "kept as it was"
         say(f"decision {a.resolve} resolved")
     else:
         for field in ("question", "decision"):
@@ -473,12 +480,29 @@ def cmd_decide(a):
         block = a.blocking or a.confidence == "low" or not a.basis
         old = next((d for d in t["decisions"] if d["id"] == a.replaces), None)
         require(old or not a.replaces, f"no decision number {a.replaces}")
+        block = block or bool(old and old["blocking"] and not old.get("resolved"))        # what a person had to confirm still needs one
         d = add_decision(t, step, a.question, a.decision, a.basis, a.confidence, block, a.if_wrong)
         if old:
             old["replaced_by"] = d["id"]
         say(f"decision {d['id']} recorded" + (" as BLOCKING: the pull request stays a draft until a person resolves it" if d["blocking"] else ""))
     save(repo, t)
     return 0
+
+
+def proof(repo, t, by, ids):
+    """Raise unless `by` names a test that exists: `path: name`."""
+    from .review import changed_since
+    from .tree import classify
+    m = re.match(r"\s*(.+?\.\w+)\s*:{1,2}\s*(\S.*?)\s*$", by)
+    path, name = (m.group(1), m.group(2)) if m else (by.strip(), "")
+    require((repo.top / path).is_file(), f"{path} is not a file in this worktree", "write --by \"<test file>: <name of the test>\"")
+    require(classify(repo.cfg)(path) == "tests", f"{path} is not a test file", "if no test can prove it: sdd ac open AC1 --why \"<what a person must check>\"")
+    text, last = read(repo.top / path), re.split(r"\s*(?:>|›|::)\s*|(?<=\w)\.(?=\w)", name)[-1].strip("\"'`")
+    require(name and (name in text or last and last in text), f"{path} has no test named {name!r}", "copy the name exactly as it stands in the file")
+    for i in ids:
+        said = next((r for r in reversed(t["review_log"]) if i in (r.get("ac") or {})), None)
+        if said and said["ac"][i].get("covered") is False and not changed_since(repo, t, said["head"], tests=True):
+            require(False, f"the {said['kind']} review found that no test proves {i} ({said['ac'][i].get('by', '')[:120]}), and no test has changed since", "add one, or sdd ac open " + i + " --why \"...\"")
 
 
 @exclusive
@@ -495,8 +519,7 @@ def cmd_ac(a):
     require(a.ids and all(i in ids for i in a.ids), f"known criteria: {', '.join(ids) or 'none'}")
     if a.action == "prove":
         require(a.by, "name the test: --by \"tests/orders.test.ts: exports csv\"")
-        ref = re.split(r":{1,2}|\s", a.by.strip(), maxsplit=1)[0]
-        require((repo.top / ref).is_file(), f"{ref} is not a file in this worktree", "start --by with the test file's path")
+        proof(repo, t, a.by, a.ids)
         for i in a.ids:
             t["ac"][i] = {"status": "proven", "note": a.by}
         f = criteria_file(repo, t)

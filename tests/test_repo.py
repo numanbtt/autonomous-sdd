@@ -37,7 +37,7 @@ class Checking(Lab):
     def test_nothing_is_left_running(self):
         mark = self.tmp / "helper.py"
         mark.write_text("import time; time.sleep(60)")
-        self.sdd("config", "set", "commands.check=" + json.dumps(f'"{sys.executable}" "{mark}" & sleep 0.3; exit 0'))
+        self.sdd("config", "set", "commands.check=" + json.dumps(f'"{sys.executable}" "{mark}" & sleep 0.3 && true'))
         self.assertIn("GREEN", self.sdd("check"))
         for _ in range(20):
             left = subprocess.run(["pgrep", "-f", str(mark)], stdout=subprocess.PIPE, encoding="utf-8").stdout.split()
@@ -219,7 +219,10 @@ class Detecting(Lab):
         self.assertIn("CLAUDE.md", self.sdd("init", "apply", cwd=wt))
         self.assertIn("nothing to update", self.sdd("init", "apply", cwd=wt))
         s = json.loads((wt / ".claude/settings.json").read_text(encoding="utf-8"))["permissions"]
-        self.assertIn("Bash(pnpm lint *)", s["allow"])
+        self.assertIn("Bash(pnpm lint)", s["allow"])                       # word for word: `pnpm lint *` could be anything
+        self.assertIn("Bash(pnpm test *)", s["allow"])
+        self.assertIn("PowerShell(sdd *)", s["allow"])
+        self.assertIn("Bash(sdd config set *)", s["ask"])
         self.assertIn("Bash(git push * main)", s["deny"])
 
     def test_a_checkout_that_is_behind_is_told_so_and_keeps_the_rules(self):

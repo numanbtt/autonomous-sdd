@@ -22,6 +22,8 @@ while i < len(a):
         i += 1
 if path == "user":
     out = {"username": "gil"}
+elif "/protected_branches" in path:
+    out = [{"name": "main"}] if s.get("protected") else []
 elif re.fullmatch(r"projects/[^/]+", path):
     out = {"id": 1}
 elif "merge_requests?" in path:

@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -202,6 +203,11 @@ def check(repo, ref=None, force=False):
         if rc is None:
             raise SddError(f"check timed out after {repo.cfg['commands']['timeout_min']} min\n{short}", RULE)
         known = []
+        if rc == 0:
+            ids, total = failures(full)
+            if ids and total:
+                raise SddError(f"check RED: the command ended with success, but {total} test(s) failed: {', '.join(sorted(ids)[:6])}", RULE,
+                               "something in commands.check hides the failure (a pipe, `|| true`, `;`); see sdd config check")
         if rc != 0:
             ids, total = failures(full)
             before, noise = baseline(top)
@@ -282,6 +288,25 @@ def cmd_check(a):
     return 0
 
 
+def fill(repo, cmd, words):
+    """Put a test's name or file into the command as data: quotes, brackets and backticks in it mean nothing to the shell."""
+    if len(words) == 1 and " " in words[0] and (repo.top / words[0].split()[0]).exists():
+        words = shlex.split(words[0])                       # "tests/a.test.ts -t cancel" given as one word
+    if os.name == "nt" and any(re.search(r'["%^&|<>]', w) for w in words):
+        raise SddError("this name has characters the Windows shell would act on; use a part of it without them")
+    whole = subprocess.list2cmdline(words) if os.name == "nt" else " ".join(shlex.quote(w) for w in words)
+    if "{}" not in cmd:
+        return f"{cmd} {whole}"
+    before = cmd[:cmd.index("{}")]
+    if before.count('"') % 2:
+        inside = " ".join(words) if os.name == "nt" else re.sub(r'(["\\\\$`])', r"\\\1", " ".join(words))
+    elif before.count("'") % 2 and os.name != "nt":
+        inside = " ".join(words).replace("'", "'\\''")
+    else:
+        inside = whole
+    return cmd.replace("{}", inside)
+
+
 def cmd_run(a):
     """One configured command with short output: build, test, test_one, smoke, setup."""
     repo = Repo()
@@ -292,7 +317,7 @@ def cmd_run(a):
         say(prepare(repo, force=True))
         return 0
     if a.filter:
-        cmd = cmd.replace("{}", a.filter) if "{}" in cmd else f"{cmd} {a.filter}"
+        cmd = fill(repo, cmd, a.filter)
     elif "{}" in cmd:
         raise SddError(f"commands.{a.key} needs a filter: sdd run {a.key} <test name or file>")
     note = prepare(repo)

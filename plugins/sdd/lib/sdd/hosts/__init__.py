@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 import urllib.parse
 from contextlib import contextmanager
@@ -11,6 +12,7 @@ from ..accounts import call
 from ..core import SddError
 
 
+NOT_YET = "[do not merge yet] "
 ANSWER = "<!-- answered with sdd -->"     # marks our own comments, so the next round of comments starts after them
 
 
@@ -50,6 +52,14 @@ class Host:
 
     def update(self, pr, title, body):
         raise NotImplementedError
+
+    def current(self, pr):
+        """(title, description) as they are now, with whatever people changed."""
+        return "", ""
+
+    def protected(self, branch):
+        """Does the server itself protect this branch? None when it can't be asked."""
+        return None
 
     def publish(self, pr):
         raise NotImplementedError
@@ -105,7 +115,7 @@ class GitHub(Host):
                 if not draft or "draft" not in str(e).lower():
                     raise
         # Some plans have no drafts for private repositories. Say it in the title instead.
-        with text_files(title="[do not merge yet] " + title, body=body) as f:
+        with text_files(title=NOT_YET + title, body=body) as f:
             args[3], args[5] = f"title=@{f['title']}", f"body=@{f['body']}"
             return dict(self.row(self.api(path, *args, what="opening the pull request")), no_drafts=True)
 
@@ -113,6 +123,13 @@ class GitHub(Host):
         with text_files(title=title, body=body) as f:
             return self.row(self.api(f"repos/{self.cfg['repository']}/pulls/{pr['id']}", "-X", "PATCH", "-F", f"title=@{f['title']}", "-F", f"body=@{f['body']}",
                                      what="updating the pull request"))
+
+    def current(self, pr):
+        d = self.api(f"repos/{self.cfg['repository']}/pulls/{pr['id']}", what="reading the pull request")
+        return d.get("title") or "", d.get("body") or ""
+
+    def protected(self, branch):
+        return bool(self.api(f"repos/{self.cfg['repository']}/branches/{urllib.parse.quote(branch, safe='')}", what="reading the branch").get("protected"))
 
     def publish(self, pr):
         call(self.repo, "gh", ["pr", "ready", str(pr["id"]), "--repo", self.cfg["repository"]], "publishing the pull request")
@@ -142,7 +159,7 @@ class GitHub(Host):
         if self.repo.cfg["tracker"]["kind"] != "github-issues":
             return ticket["key"]
         other = self.repo.cfg["tracker"]["repository"]
-        ref = f"#{ticket['id']}" if other == self.cfg["repository"] else f"{other}#{ticket['id']}"
+        ref = f"#{str(ticket['id']).lstrip('#')}" if other == self.cfg["repository"] else f"{other}#{str(ticket['id']).lstrip('#')}"
         return ("Closes " if closing else "Refs ") + ref
 
 
@@ -183,6 +200,15 @@ class AzureRepos(Host):
     def update(self, pr, title, body):
         with text_files(title=title, body=body) as f:
             return self.row(self.az("repos", "pr", "update", "--id", str(pr["id"]), f"--title=@{f['title']}", f"--description=@{f['body']}", what="updating the pull request"))
+
+    def current(self, pr):
+        d = self.az("repos", "pr", "show", "--id", str(pr["id"]), what="reading the pull request")
+        return d.get("title") or "", d.get("description") or ""
+
+    def protected(self, branch):
+        r = self.az("repos", "show", *self.where(), what="reading the repository")
+        rows = self.az("repos", "policy", "list", "--project", self.cfg["project"], "--repository-id", r["id"], "--branch", branch, what="reading the branch policies")
+        return any(x.get("isEnabled") and x.get("isBlocking") for x in rows)
 
     def publish(self, pr):
         self.az("repos", "pr", "update", "--id", str(pr["id"]), "--draft", "false", what="publishing the pull request")
@@ -251,6 +277,13 @@ class GitLab(Host):
             return self.row(self.api(f"{self.project}/merge_requests/{pr['id']}", "-X", "PUT", "-F", f"title=@{f['title']}", "-F", f"description=@{f['body']}",
                                      what="updating the merge request"))
 
+    def current(self, pr):
+        d = self.api(f"{self.project}/merge_requests/{pr['id']}", what="reading the merge request")
+        return re.sub(r"^(?:Draft|WIP): ", "", d.get("title") or ""), d.get("description") or ""
+
+    def protected(self, branch):
+        return any(re.fullmatch(re.escape(x["name"]).replace(r"\*", ".*"), branch) for x in self.api(f"{self.project}/protected_branches?per_page=100", what="reading the protected branches"))
+
     def publish(self, pr):
         d = self.api(f"{self.project}/merge_requests/{pr['id']}", what="reading the merge request")
         with text_files(title=d["title"].replace("Draft: ", "", 1)) as f:
@@ -275,7 +308,7 @@ class GitLab(Host):
             self.api(f"{self.project}/merge_requests/{pr['id']}/notes", "-X", "POST", "-F", f"body=@{f['body']}", what="posting the answer")
 
     def reference(self, ticket, closing):
-        return ("Closes " if closing else "Related to ") + f"#{ticket['id']}" if self.repo.cfg["tracker"]["kind"] == "gitlab-issues" else ticket["key"]
+        return ("Closes " if closing else "Related to ") + f"#{str(ticket['id']).lstrip('#')}" if self.repo.cfg["tracker"]["kind"] == "gitlab-issues" else ticket["key"]
 
 
 class Manual(Host):

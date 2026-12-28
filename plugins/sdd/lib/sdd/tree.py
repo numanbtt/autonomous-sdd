@@ -18,6 +18,14 @@ from .core import Repo, git, matcher, say, sdd_docs
 DOCS = ["docs/**", "**/*.md", "**/*.mdx", "**/*.rst", "**/*.adoc"]
 
 
+def usable(path):
+    """A new file worth looking at before it is committed: readable, and not a dump or a video that would bloat git's store."""
+    try:
+        return os.path.islink(str(path)) or os.path.getsize(str(path)) <= 5_000_000 and os.access(str(path), os.R_OK)
+    except OSError:
+        return False
+
+
 def snapshot(repo):
     """Tree id of the working tree as it is now: committed, uncommitted and new files (ignored files left out)."""
     fd, index = tempfile.mkstemp(prefix="sdd-index-")
@@ -29,7 +37,10 @@ def snapshot(repo):
         else:
             os.unlink(index)
         env = dict(os.environ, GIT_INDEX_FILE=index)
-        git(["add", "-A"], repo.top, env=env)
+        git(["add", "-u"], repo.top, env=env)
+        new = [n for n in repo.git("ls-files", "--others", "--exclude-standard", "-z").split("\0") if n and not n.endswith("/") and usable(repo.top / n)]
+        if new:
+            git(["update-index", "--add", "-z", "--stdin"], repo.top, env=env, stdin="\0".join(new) + "\0")
         return git(["write-tree"], repo.top, env=env)
     finally:
         if os.path.exists(index):

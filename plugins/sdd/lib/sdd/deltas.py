@@ -82,7 +82,7 @@ def header(lines, i):
 
 def parse(text):
     """(already applied, [delta])"""
-    lines = text.splitlines()
+    lines = [l.rstrip("\r") for l in text.split("\n")]
     start = next((i for i, l in enumerate(lines) if l.startswith(SECTION)), None)
     if start is None:
         return False, []
@@ -216,6 +216,9 @@ def numbering(text, deltas):
 def merge(deltas, lines, mapping, name):
     done, resolved = [], []
 
+    def like(i, row):                  # a changed or new row ends its line the way its neighbour does
+        return row + ("\r" if lines[i].endswith("\r") else "")
+
     def real(cs):
         return [PLACEHOLDER.sub(lambda m: mapping.get(m.group(0), m.group(0)), c) for c in cs]
     for d in deltas:
@@ -224,23 +227,23 @@ def merge(deltas, lines, mapping, name):
             prefix = re.sub(r"-\+?\d+$", "", d["rows"][0][0])
             i = find(lines, d["after"])[0] if d["after"] else last_with(lines, prefix)
             for k, r in enumerate(d["rows"], 1):
-                lines.insert(i + k, row_text(real(r)))
+                lines.insert(i + k, like(i, row_text(real(r))))
                 done.append(f"added {mapping.get(r[0], r[0])}")
             continue
         i = find(lines, d["id"])[0]
         cs, cols = cells(lines[i]), header(lines, i)
         if op == "MODIFIED":
-            lines[i] = row_text(real(d["after"]))
+            lines[i] = like(i, row_text(real(d["after"])))
         elif op == "REMOVED":
             new = [cs[0], f"~~{cs[1]}~~ **[Removed {today()} — {name}]** {real([d['note']])[0]}"] + [""] * (len(cs) - 2)
-            lines[i] = row_text(new)
+            lines[i] = like(i, row_text(new))
         else:
             if "status" in cols:
                 cs[cols.index("status")] = f"fixed {today()} ({name})"
             else:
                 col = next((cols.index(c) for c in ("summary", "finding", "defect", "description") if c in cols), 1)
                 cs[col] = f"**[Fixed {today()} — {name}]** {cs[col]}"
-            lines[i] = row_text(cs)
+            lines[i] = like(i, row_text(cs))
             resolved.append(d["id"])
         done.append(f"{op.lower()} {d['id']}")
     return done, resolved
@@ -270,7 +273,7 @@ def check(repo, t, final=False):
     if not prd.is_file():
         raise SddError(f"{repo.cfg['paths']['prd']} is missing, so requirement deltas have nothing to change", RULE, "run /sdd:docs prd")
     base = base_prd(repo)
-    errors, ok = validate(deltas, read(prd).splitlines(), base.splitlines() if base else None, final)
+    errors, ok = validate(deltas, read(prd).split("\n"), base.split("\n") if base else None, final)
     if errors:
         raise SddError("requirement deltas:\n" + "\n".join(f"  error: {e}" for e in errors), RULE)
     return ok
@@ -285,11 +288,10 @@ def apply(repo, t):
     check(repo, t, final=True)
     prd = repo.path("prd")
     text = read(prd)
-    nl = "\r\n" if "\r\n" in text else "\n"
-    lines = text.splitlines()
+    lines = text.split("\n")
     mapping = numbering(text, deltas)
     done, resolved = merge(deltas, lines, mapping, t["name"])
-    write(prd, nl.join(lines) + (nl if text.endswith("\n") else ""))
+    write(prd, "\n".join(lines))
     for key in ("prd", "architecture"):
         p = repo.path(key)
         if p.is_file() and resolved:

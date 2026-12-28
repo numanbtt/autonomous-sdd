@@ -104,7 +104,7 @@ def build():
     p.add_argument("--ref", help="check a commit in a temporary worktree")
     p = cmd("run", "check", "cmd_run", "run one configured command with short output")
     p.add_argument("key", choices=("setup", "build", "test", "test_one", "smoke"))
-    p.add_argument("filter", nargs="?")
+    p.add_argument("filter", nargs=argparse.REMAINDER, help="test_one: the test's file or name")
     p = cmd("size", "tree", "cmd_size", "how big the change is, counted the way the caps count")
     named(p)
     p = cmd("risk", "risk", "cmd_risk", "which sensitive areas the change touches")

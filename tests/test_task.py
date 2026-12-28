@@ -163,7 +163,9 @@ class Life(Walk):
         self.s("decide", "--resolve", "1", "--decision", "yes, refuse")
         self.s("save", "-m", "docs: resolved")
         self.s("pr", "open")
-        self.assertNotIn("Refuse or warn?", self.server()["prs"][0]["body"])
+        body = self.server()["prs"][0]["body"]
+        self.assertNotIn("**Blocking.**", body)
+        self.assertIn("## Settled by a person\n- Refuse or warn? → Refuse (yes, refuse)", body)
         self.s("pr", "publish")
         self.assertFalse(self.server()["prs"][0]["draft"])
         self.assertEqual(self.git("status", "--porcelain", cwd=self.wt), "")
@@ -194,7 +196,7 @@ class Life(Walk):
 
     def test_a_replaced_decision_is_not_shown_again(self):
         self.whole()
-        self.s("decide", "--question", "Which way?", "--decision", "The first way", "--blocking", "--basis", "x")
+        self.s("decide", "--question", "Which way?", "--decision", "The first way", "--basis", "x")
         self.s("decide", "--question", "Which way now?", "--decision", "The second way", "--basis", "spec", "--confidence", "high", "--replaces", "1")
         out = self.s("pr", "open")
         self.assertNotIn("(draft)", out)
@@ -521,6 +523,7 @@ class BaseMoves(Walk):
         self.commit("merge: main", cwd=self.wt)
         self.s("check")
         self.s("step", "done", "develop")
+        self.answer("followup")                                                # money: somebody looks at the merged lines too
         self.assertIn("sdd pr open", self.s("next"))
         self.s("pr", "open")
 

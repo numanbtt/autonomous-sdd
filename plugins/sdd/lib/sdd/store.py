@@ -11,7 +11,7 @@ import re
 import shutil
 from pathlib import Path
 
-from .core import RULE, SddError, git, matcher, only_one, run, sdd_docs, sdd_home
+from .core import RULE, SddError, git, matcher, only_one, run, say, sdd_docs, sdd_home
 
 LOCAL = matcher([".sdd/batches/**", ".sdd/tmp/**"])
 
@@ -95,6 +95,13 @@ def sync(repo, message):
 
 def merge_home(repo, root, message):
     base, changed = repo.gitdir / "sdd-base", 0
+    before = files_in(base)
+    gone = [rel for rel in before if not (repo.top / rel).exists() and (root / rel).exists()]
+    core = {".sdd/config.json"} | {repo.cfg["paths"][k] for k in ("prd", "architecture", "gitrules", "precedent")}
+    if core & set(gone):                 # nobody deletes these on purpose: it was `git clean`, or a folder deleted by hand
+        for rel in gone:
+            copy(root / rel, repo.top / rel)
+        say(f"{len(gone)} private document(s) were missing here and have been brought back")
     for rel in sorted(files_in(repo.top) | files_in(root) | files_in(base)):
         mine, kept, was = repo.top / rel, root / rel, base / rel
         if same(mine, kept) or (not mine.exists() and not kept.exists()):

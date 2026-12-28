@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import sys
 from collections import Counter
@@ -39,16 +40,18 @@ def own_patch(repo, ref="HEAD", base=None):
 
 
 def uncovered(repo, t):
-    """(files, product lines) changed since the last review looked at them."""
-    if not t["review_log"]:
-        return [], 0
-    last = t["review_log"][-1]
-    now_ = own_patch(repo)
-    files = [p for p in set(now_) | set(last["patch"]) if now_.get(p) != last["patch"].get(p)]
-    if not files:
-        return [], 0
-    rows = {p: a + d for p, a, d, k in numstat(repo, last["head"], "HEAD") if p in files and k == "product"}
-    return sorted(files), sum(rows.values()) or 1
+    """(files, product lines) that some required review has not seen in their present form."""
+    log, now_, files, lines = t["review_log"], own_patch(repo), set(), 0
+    for kind in t["reviews"] or ["followup"]:
+        seen = next((r for r in reversed(log) if r["kind"] in (kind, "followup")), None)
+        if not seen:
+            continue
+        mine = {p for p in set(now_) | set(seen["patch"]) if now_.get(p) != seen["patch"].get(p)}
+        if mine:
+            rows = {p: a + d for p, a, d, k in numstat(repo, seen["head"], "HEAD") if p in mine and k == "product"}
+            files |= mine
+            lines = max(lines, sum(rows.values()) or 1)
+    return sorted(files), lines
 
 
 def missing(repo, t):
@@ -60,7 +63,7 @@ def missing(repo, t):
     if t["reviews"] and not todo:
         files, lines = uncovered(repo, t)
         again = any(r["kind"] == "followup" for r in t["review_log"])
-        if lines > FOLLOW_UP_LINES or lines and not again and lines > SMALL_FIX:
+        if lines > (0 if t["risk"] else FOLLOW_UP_LINES if again else SMALL_FIX):       # where it is sensitive, every line is seen
             todo.append(f"{lines} product line(s) changed after the review ({', '.join(files[:4])}): a followup review must look at them")
         elif unconfirmed(t):
             todo.append(f"nobody has confirmed yet that {natural(unconfirmed(t))} is fixed: a followup review must look at it")
@@ -73,8 +76,10 @@ def unconfirmed(t):
             and not any(r["kind"] == "followup" for r in t["review_log"][f.get("looked", 0):])]
 
 
-def changed_since(repo, t, commit):
+def changed_since(repo, t, commit, tests=False):
     """Did anything change that could have fixed a finding? The state file and its generated page don't count."""
+    if tests:
+        return any(r[3] == "tests" for r in numstat(repo, commit, "HEAD"))
     own = {f"{repo.cfg['paths']['features']}/{t['name']}/{f}" for f in ("task.json", "task.md")}
     names = repo.git("diff", "--name-only", "-z", commit, "HEAD").split("\0") + repo.git("diff", "--name-only", "-z", "HEAD").split("\0")
     return any(n and n not in own for n in names)
@@ -86,8 +91,13 @@ def ledger(repo, base, ref="HEAD", only=None):
     """[{id, kind, file, line, function, was: [text], now: [text], more}]"""
     kind = classify(repo.cfg)
     changes = {p: c for p, c in changed_lines(repo, base, ref).items() if (only is None or p in only) and kind(p) in ("product", "tests")}
-    added_anywhere = Counter(t.strip() for p, c in changes.items() for _, t in c["added"])
-    entries = []
+    entries, places, news = [], {}, {}
+    for p, c in changes.items():                 # where each added line stands now: {text: [(file, function)]}
+        lang = for_path(p)
+        news[p] = lang.functions(show(repo, ref, c["new"]) or "") if lang and c["new"] else []
+        for n, t in c["added"]:
+            if not trivial(t):
+                places.setdefault(t.strip(), []).append((p, (enclosing(news[p], n) or ("",))[0]))
 
     def add(what, path, line, function, was, now_):
         entries.append({"kind": what, "file": path, "line": line, "function": function or "", "was": was[:8], "now": now_[:8], "more": max(0, len(was) - 8)})
@@ -101,18 +111,21 @@ def ledger(repo, base, ref="HEAD", only=None):
             continue
         lang = for_path(path)
         old_fns = lang.functions(old_src) if lang and old_src else []
-        new_src = show(repo, ref, c["new"]) or ""
-        new_fns = lang.functions(new_src) if lang else []
+        new_fns = news[path]
         groups, order = {}, []
         for n, text in c["removed"]:
             key = text.strip()
             if trivial(text):
                 continue
-            if added_anywhere[key] > 0:      # the same line still exists somewhere: moved or re-indented
-                added_anywhere[key] -= 1
-                continue
             fn = enclosing(old_fns, n)
             k = fn[0] if fn else ""
+            spots = places.get(key, [])
+            home = next((x for x in spots if x == (path, k)), None) or next((x for x in spots if k and x[1] == k), None)
+            if home:                              # still in the same function, here or in another file: moved or re-indented
+                spots.remove(home)
+                continue
+            if spots:
+                key += f"      (the same line was added in {spots[0][0]}{' ' + spots[0][1] + '()' if spots[0][1] else ''}: does it still run where it did?)"
             if k not in groups:
                 groups[k] = (n, [])
                 order.append(k)
@@ -153,7 +166,10 @@ def scope(repo, t, kind):
     if kind == "followup":
         if not t["review_log"]:
             raise SddError("a followup review needs an earlier review", RULE)
-        return t["review_log"][-1]["head"], set(uncovered(repo, t)[0])
+        files = set(uncovered(repo, t)[0])
+        heads = [next((r["head"] for r in reversed(t["review_log"]) if r["kind"] in (k, "followup")), base) for k in t["reviews"]] or [t["review_log"][-1]["head"]]
+        oldest = max(heads, key=lambda h: int(repo.git("rev-list", "--count", f"{h}..HEAD", check=False) or 0))        # from the last state every review has seen
+        return oldest, files
     return base, None
 
 
@@ -187,9 +203,13 @@ def brief(repo, t, kind):
     if acs:
         out.append("Acceptance criteria:")
         out += [f"  {a['id']}: {a['text']}" for a in acs]
+    _, found, unsure = risk.scan(repo, repo.merge_base(), "HEAD")
     if t["risk"]:
         out.append(f"Risk: {', '.join(t['risk'])}")
-        out += ["  " + line for line in risk.scan(repo, repo.merge_base(), "HEAD")[1][:15]]
+        out += ["  " + line for line in found[:15]]
+    if unsure:
+        out.append("The risk scan can't decide these; please judge them, and report a finding if one matters:")
+        out += ["  " + line for line in unsure[:15]]
     if kind == "followup":
         out.append("Findings to confirm:")
         out += [f"  {f['id']} {f['severity']} {f['file']}:{f['line']} {f['title']} → {f['state']}: {f.get('note', '')}" for f in t["findings"]] or ["  none"]
@@ -209,7 +229,7 @@ def brief(repo, t, kind):
         out.append('  "ledger": {"R1": {"verdict": "kept|moved|intended|broken", "note": "one plain sentence: where the old behaviour lives now, or what is different now and which criterion asks for it"}},')
     if kind == "security":
         out.append('  "checked": ["what you looked at and found in order"],')
-    out += ["}", "JSON", "`broken` needs a finding too. Notes of `intended` are printed in the pull request, so write them for its reader. An empty findings list is a good answer when it is true."]
+    out += ["}", "JSON"] + (["(PowerShell:  @' <the JSON> '@ | sdd review submit --kind " + kind + "   with @' and '@ on lines of their own)"] if os.name == "nt" else []) + ["`broken` needs a finding too. Notes of `intended` are printed in the pull request, so write them for its reader. An empty findings list is a good answer when it is true."]
     return "\n".join(out)
 
 

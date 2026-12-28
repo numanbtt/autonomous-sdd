@@ -35,7 +35,7 @@ class Text(HTMLParser):
 
 
 def plain(text):
-    text = text or ""
+    text = re.sub(r"<!--.*?(?:-->|\Z)", "", text or "", flags=re.S)       # what people can't see in a ticket, an agent doesn't read either
     if re.search(r"<(?:div|p|br|li|span|table|ul|ol|b|strong|h\d)\b", text, re.I):
         p = Text()
         p.feed(text)
@@ -134,6 +134,8 @@ class Jira(Tracker):
 
     def get(self, path):
         url = self.cfg["base_url"].rstrip("/") + path
+        if not re.match(r"https://|http://(?:localhost|127\.0\.0\.1)[:/]", url):
+            raise SddError("tracker.base_url must start with https://: the sign-in is sent there")
         mail, token, bearer = os.environ.get("JIRA_EMAIL"), os.environ.get("JIRA_API_TOKEN"), os.environ.get("JIRA_TOKEN")
         if bearer:
             auth = "Bearer " + bearer

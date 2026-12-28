@@ -29,6 +29,7 @@ POLL = float(os.environ.get("SDD_POLL") or 5)  # seconds between two looks at th
 
 def child_env():
     env = {k: v for k, v in os.environ.items() if KEEP.match(k) or not k.startswith(DROP)}
+    env["SDD_UNATTENDED"] = "1"                          # such a session can't settle decisions or approve anything
     env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] = "0"   # otherwise a headless session stops waiting for its agents after ten minutes
     return env
 

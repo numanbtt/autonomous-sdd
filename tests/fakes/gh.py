@@ -45,6 +45,8 @@ elif path.endswith("/pulls") and method == "POST":
     out = {"number": n, "html_url": f"https://github.com/acme/shop/pull/{n}", "draft": fields.get("draft") == "true", "title": fields["title"], "body": fields["body"], "head": fields["head"], "base": fields["base"]}
     s["prs"].append(out)
     save(s)
+elif re.search(r"/branches/[^/]+$", path):
+    out = {"name": path.rsplit("/", 1)[1], "protected": bool(s.get("protected"))}
 elif re.search(r"/pulls/\d+$", path) and method == "GET":
     out = next(p for p in s["prs"] if p["number"] == int(path.rsplit("/", 1)[1]))
     out = dict(out, state="closed" if s.get("merged") else "open", merged_at="2030-02-01T00:00:00Z" if s.get("merged") else None)

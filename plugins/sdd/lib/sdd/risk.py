@@ -14,10 +14,10 @@ import re
 from .config import tracked
 from .core import Repo, matcher, natural, read, say
 from .lang import alternatives, enclosing, for_path
-from .tree import changed_lines, classify, show
+from .tree import changed_lines, classify, numstat, show
 
 
-OWN_LIMITS = matcher([".claude/settings*.json", ".claude/hooks/**", ".mcp.json", ".sdd/config.json"])
+OWN_LIMITS = matcher([".claude/settings*.json", ".claude/hooks/**", ".claude/agents/**", ".claude/skills/**", ".claude/commands/**", ".mcp.json", ".sdd/config.json", ".husky/**", "lefthook.y*ml", ".pre-commit-config.yaml"])
 
 
 def words(name):
@@ -148,7 +148,10 @@ def flagged_functions(src, lang, functions, signals, every_signal):
 def trivial(text):
     s = text.strip()
     return not s or s in ("{", "}", "};", ")", ");", "},", "])", "]", "[", "(") or \
-        s.startswith(("//", "/*", "*", "#!", "using ", "import ", "from ", "package ", "namespace ", "# "))
+        s.startswith(("//", "/*", "*", "#!", "import ", "from ", "package ", "namespace ", "# ")) or bool(USING.match(s))
+
+
+USING = re.compile(r"^(?:global\s+)?using\s+(?:static\s+)?[\w.]+(?:\s*=\s*[\w.<>,\s]+)?\s*;")      # an import; `using var x = ...` does something
 
 
 def vocabularies(repo, files):
@@ -167,12 +170,22 @@ def vocabularies(repo, files):
     return out
 
 
+PICTURES = re.compile(r"\.(?:png|jpe?g|gif|ico|webp|avif|bmp|woff2?|ttf|otf|eot|mp[34]|mov|pdf)$", re.I)
+TESTING = re.compile(r"\b(?:describe|it|test|expect|assert\w*|should|unittest|pytest|setUp|beforeEach|Verify)\s*[(.\[]|@Test\b|\[(?:Fact|Theory|Test|TestMethod|TestCase)\b|^\s*(?:def|func|function|public function) [Tt]est|\bRSpec\b", re.M)
+
+
+def tests_something(text):
+    """A file can lie in a folder called `spec` or `test` and still be product code."""
+    return not text.strip() or bool(TESTING.search(text))
+
+
 def scan(repo, base=None, ref=None):
     """(flags, findings, uncertain): findings and uncertain are printable lines."""
     cfg = repo.cfg
     base = base or repo.merge_base(ref or "HEAD")
     kind = classify(cfg)
     every = changed_lines(repo, base, ref)
+    names = [r[0] for r in numstat(repo, base, ref)]
     changed = {p: c for p, c in every.items() if kind(p) in ("product", "generated")}
     flags, findings, uncertain = set(), [], []
 
@@ -181,11 +194,17 @@ def scan(repo, base=None, ref=None):
         if OWN_LIMITS(path) and (path != ".sdd/config.json" or changed):  # an agent must never widen its own permissions unnoticed
             flags.add("infra")
             findings.append(f"path infra: {path} (what agents may do here)")
-    for path, c in sorted(changed.items()):
+    for path in names:
+        k = kind(path)
         for f, m in where.items():
-            if any(m(p) for p in {c["old"], c["new"]} if p):
-                flags.add(f)
-                findings.append(f"path {f}: {path}")
+            if not m(path) or k in ("process", "docs"):
+                continue
+            if k == "tests" and tests_something(read(repo.top / path, default="") if ref is None else show(repo, ref, path) or ""):
+                continue
+            flags.add(f)
+            findings.append(f"path {f}: {path}")
+        if path not in every and k in ("product", "generated") and not PICTURES.search(path):
+            uncertain.append(f"not readable as text, so only its place was judged: {path}")
 
     signals = [(s, re.compile(s["pattern"]), matcher(s["files"]) if s.get("files") else None) for s in cfg.get("risk_signals", [])]
     for path, c in sorted(changed.items()):

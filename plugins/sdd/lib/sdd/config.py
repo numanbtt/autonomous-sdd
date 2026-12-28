@@ -118,6 +118,18 @@ def route(cfg, size, risk, kind, override=None):
     return chosen, steps, reviews, bool(r.get("verify_app"))
 
 
+def hides_failure(text):
+    """Why a failing part of this command would go unnoticed, or ''."""
+    bare = re.sub(r"\"(?:\\\\.|[^\"\\\\])*\"|'[^']*'", "x", text)
+    if re.search(r"\|\|\s*(?:true|:|exit\s+0|echo\b)", bare):
+        return "`||` turns the failure into success"
+    if re.search(r"(?<!\|)\|(?!\|)", bare) and "pipefail" not in text:
+        return "in a pipe only the last command counts; use the tools' own quiet options instead"
+    if os.name != "nt" and re.search(r";\s*\S", bare) and "pipefail" not in text and not re.search(r"\b(?:for|while|if|then|do)\b|\bset -e", bare):
+        return "after `;` only the last command counts; join them with &&"
+    return ""
+
+
 def problems(cfg, repo=None):
     """(errors, warnings) in a loaded config. Errors stop the process; warnings are worth reading."""
     err, warn = [], []
@@ -137,6 +149,10 @@ def problems(cfg, repo=None):
         err.append("docs_mode must be shared or private")
     if not command(cfg, "check"):
         err.append("commands.check is empty: nothing would prove that a change works")
+    for key in ("check", "build", "test"):
+        why = hides_failure(command(cfg, key))
+        if why:
+            err.append(f"commands.{key} would look green when it fails: {why}")
     flags = [s["flag"] for s in cfg["pr_stages"]]
     if not cfg["pr_stages"] or flags[0] != "" or len(set(flags)) != len(flags):
         err.append('pr_stages needs a first stage with flag "" and a different flag for each later one')

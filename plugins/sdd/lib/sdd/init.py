@@ -20,6 +20,12 @@ MARK = ("<!-- sdd:start (kept up to date by `sdd init apply`) -->", "<!-- sdd:en
 
 # ------------------------------------------------------------------ start
 
+def for_windows(text):
+    """The same command for cmd.exe, which has no subshells and wants its own scripts."""
+    text = re.sub(r"^cd (\S+) && (.*)$", r"pushd \1 && \2 && popd", text)
+    return text.replace("./mvnw", "mvnw.cmd").replace("vendor/bin/phpunit", "vendor\\bin\\phpunit").replace("bin/rails", "ruby bin/rails")
+
+
 def best(commands):
     """The commands of the first build system found; more than one is joined, because both must pass."""
     out = {}
@@ -28,13 +34,13 @@ def best(commands):
         values = [c[key] for c in found if c.get(key)]
         if not values:
             continue
-        if key == "test_one" or len(values) == 1:
-            out[key] = values[0]
-        elif all(isinstance(v, str) for v in values):
-            out[key] = " && ".join(f"({v})" if v.startswith("cd ") else v for v in values)
-        else:
-            both = lambda v, k: v.get(k) or v.get("default", "") if isinstance(v, dict) else v  # noqa: E731
-            out[key] = {k: " && ".join(both(v, k) for v in values) for k in ("default", "windows")}
+        if key == "test_one":
+            values = values[:1]
+        unix = [v.get("default", "") if isinstance(v, dict) else v for v in values]
+        windows = [v.get("windows") or for_windows(v.get("default", "")) if isinstance(v, dict) else for_windows(v) for v in values]
+        one = unix[0] if len(unix) == 1 else " && ".join(f"({v})" if v.startswith("cd ") else v for v in unix)
+        other = " && ".join(windows)
+        out[key] = one if one == other else {"default": one, "windows": other}
     return out
 
 
@@ -132,33 +138,40 @@ def start(repo, private=False, offline=False):
 
 # ------------------------------------------------------------------ apply
 
+SAFE = {("npm", "test"), ("pnpm", "test"), ("yarn", "test"), ("bun", "test"), ("dotnet", "build"), ("dotnet", "test"), ("go", "build"), ("go", "test"), ("go", "vet"), ("cargo", "build"),
+        ("cargo", "test"), ("cargo", "check"), ("cargo", "clippy"), ("npm", "run"), ("pnpm", "run"), ("yarn", "run"), ("bun", "run")}
+
+
 def rules(cfg):
-    """(allow, deny) permission rules for this project's own commands and branches."""
-    allow = ["Bash(sdd *)", "Bash(git status *)", "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)", "Bash(git add *)", "Bash(git commit *)"]
-    for key in ("check", "build", "test", "test_one", "smoke"):
+    """(allow, ask, deny) permission rules for this project's own commands and branches."""
+    allow = ["sdd *", "git status *", "git diff *", "git log *", "git show *", "git add *", "git commit *"]
+    for key in ("check", "build", "test", "test_one"):
         value = cfg["commands"].get(key) or ""
         for text in value.values() if isinstance(value, dict) else [value]:
             for part in re.split(r"&&|\|\||;", text):
                 words = part.strip(" ()").split()
-                if not words or words[0] in ("cd", "export", "set") or "=" in words[0]:
+                if not words or words[0] in ("cd", "pushd", "popd", "export", "set") or "=" in words[0] or "{}" in part:
                     continue
-                n = 3 if words[0] in ("npm", "pnpm", "yarn", "bun") and words[1:2] == ["run"] else 3 if "-m" in words[1:2] else 2 if len(words) > 1 and not words[1].startswith("-") else 1
-                rule = f"Bash({' '.join(words[:n])} *)" if n > 1 else f"Bash({words[0]} *)"
-                if words[0] not in ("sh", "bash", "python", "python3", "node", "npx") or n > 2:
-                    allow.append(rule)
+                # A tool that runs whatever comes after it (uv run, docker compose, mvn ...) is allowed only word for word.
+                if tuple(words[:2]) in SAFE:
+                    allow.append(" ".join(words[:3 if words[1] == "run" else 2]) + " *")
+                else:
+                    allow.append(part.strip(" ()"))
+    ask = ["sdd config set *"]               # changing the rules is a person's decision
     deny = ["git push --force*", "git push -f*", "git push * --force*", "git push * -f*", "git push * +*", "git push --delete*", "git push * --delete*", "git push * --no-verify*",
             "git commit * --no-verify*", "gh pr merge *", "gh pr review * --approve*", "glab mr merge *", "glab mr approve *", "az repos pr set-vote *", "az repos policy *"]
     for b in sorted(config.protected(cfg)):
         deny += [f"git push * {b}", f"git push * *:{b}"]
-    return list(dict.fromkeys(allow)), [f"Bash({d})" for d in deny] + [f"PowerShell({d})" for d in deny]
+    both = lambda rows: [f"{tool}({r})" for tool in ("Bash", "PowerShell") for r in dict.fromkeys(rows)]  # noqa: E731
+    return both(allow), both(ask), both(deny)
 
 
 def merge_settings(path, cfg, team=""):
     data = load_json(path, default={})
     before = json.dumps(data, sort_keys=True)
-    allow, deny = rules(cfg)
+    allow, ask, deny = rules(cfg)
     p = data.setdefault("permissions", {})
-    for key, new in (("allow", allow), ("deny", deny)):
+    for key, new in (("allow", allow), ("ask", ask), ("deny", deny)):
         have = p.setdefault(key, [])
         have += [r for r in new if r not in have]
     if team:
@@ -181,23 +194,26 @@ def workflow_section(cfg):
     return MARK[0] + "\n" + text.strip() + "\n" + MARK[1]
 
 
+def add_lines(path, why, lines):
+    """Append what a file doesn't have yet, in its own line endings. True when something was added."""
+    text = read(path, default="")
+    have, nl = {l.strip().lstrip("/") for l in text.split("\n")}, "\r\n" if "\r\n" in text else "\n"
+    new = [l for l in lines if l not in have]
+    if new:
+        write(path, text + ("" if not text or text.endswith("\n") else nl) + (nl if text else "") + nl.join([why, *new]) + nl)
+    return bool(new)
+
+
 def apply(repo, team=""):
     """Everything that follows from the config. Running it again changes only what is out of date."""
     cfg, private, done = repo.cfg, repo.cfg["docs_mode"] == "private", []
     if private:
         store.ignore_locally(repo, ["/.sdd/", "/.claude/worktrees/", "/.claude/settings.local.json", "/CLAUDE.local.md"])
     else:
-        path = repo.top / ".gitignore"
-        text = read(path, default="")
-        add = [x for x in (cfg["repo"]["worktrees_dir"].strip("/") + "/", ".claude/settings.local.json") if x not in [l.strip().lstrip("/") for l in text.split("\n")]]
-        if add:
-            write(path, text + ("" if not text or text.endswith("\n") else "\n") + "\n# Claude Code: one worktree per task, and settings of this machine only\n" + "\n".join(add) + "\n")
+        if add_lines(repo.top / ".gitignore", "# Claude Code: one worktree per task, and settings of this machine only", [cfg["repo"]["worktrees_dir"].strip("/") + "/", ".claude/settings.local.json"]):
             done.append(".gitignore")
-        path, f = repo.top / ".gitattributes", cfg["paths"]["features"]
-        text = read(path, default="")
-        add = [x for x in (f"{f}/*/task.json linguist-generated", f"{f}/*/pr.md linguist-generated", ".sdd/learnings/*.json linguist-generated") if x not in text.split("\n")]
-        if add:
-            write(path, text + ("" if not text or text.endswith("\n") else "\n") + "# SDD: state files, folded away in pull requests\n" + "\n".join(add) + "\n")
+        f = cfg["paths"]["features"]
+        if add_lines(repo.top / ".gitattributes", "# SDD: state files, folded away in pull requests", [f"{f}/*/task.json linguist-generated", f"{f}/*/pr.md linguist-generated", ".sdd/learnings/*.json linguist-generated"]):
             done.append(".gitattributes")
     settings = ".claude/settings.local.json" if private else ".claude/settings.json"
     if merge_settings(repo.top / settings, cfg, team):

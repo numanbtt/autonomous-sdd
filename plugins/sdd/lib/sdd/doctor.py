@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+from pathlib import Path
 
 from . import config, hosts
 from .accounts import INSTALL, call
@@ -47,6 +48,30 @@ def host(repo):
     return True, "code host", f"{repo.cfg['host']['kind']} as {h.account()}"
 
 
+def protection(repo):
+    """Only the server can hold everybody back, so say whether it does."""
+    open_ = []
+    try:
+        for b in sorted(config.protected(repo.cfg)):
+            state = hosts.for_repo(repo).protected(b)
+            if state is None:
+                return None, "branch protection", "can't be read here; make sure the server demands a pull request and an approval"
+            open_ += [] if state else [b]
+    except SddError as e:
+        return None, "branch protection", f"can't be read: {str(e)[:160]}"
+    return (None, "branch protection", f"{', '.join(open_)} can be changed without a pull request on the server: switch protection on there") if open_ else (True, "branch protection", "on")
+
+
+def git_bash():
+    """Git for Windows brings a bash that isn't on PATH by itself."""
+    given = os.environ.get("CLAUDE_CODE_GIT_BASH_PATH")
+    core = run(["git", "--exec-path"]).stdout.strip()
+    for p in ([Path(given)] if given else []) + ([Path(core).parents[2] / "bin" / "bash.exe"] if core and len(Path(core).parents) > 2 else []):
+        if p.is_file():
+            return True, "Git Bash", str(p)
+    return None, "Git Bash", "not found: Claude Code then uses PowerShell, and the instructions here are written for bash"
+
+
 def tracker(repo):
     kind = repo.cfg["tracker"]["kind"]
     if kind == "none":
@@ -61,8 +86,8 @@ def tracker(repo):
 
 def cmd_doctor(a):
     rows = [(True, "sdd", f"{PLUGIN_ROOT}"), (True, "python", sys.version.split()[0]), look("git", git_version)]
-    if os.name == "nt" and not which("bash"):
-        rows.append((False, "Git Bash", "not found\n      fix: install Git for Windows (winget install Git.Git), then restart Claude Code"))
+    if os.name == "nt":
+        rows.append(look("Git Bash", git_bash))
     rows.append((True, "claude", run(["claude", "--version"]).stdout.strip()) if which("claude") else (None, "claude", "not on PATH: only batch mode needs it"))
     try:
         repo = Repo()
@@ -74,7 +99,7 @@ def cmd_doctor(a):
             err, _ = config.problems(repo.cfg)
             rows.append((not err, "config", "valid" if not err else "; ".join(err)))
             if not err and not a.offline:
-                rows += [look("git access", lambda: remote(repo, repo.cfg)), look("code host", lambda: host(repo)), look("tickets", lambda: tracker(repo))]
+                rows += [look("git access", lambda: remote(repo, repo.cfg)), look("code host", lambda: host(repo)), protection(repo), look("tickets", lambda: tracker(repo))]
         else:
             rows.append((None, "config", "this checkout is not set up for SDD: run /sdd:setup"))
     except SddError as e:

@@ -90,7 +90,7 @@ def entry(repo, t, note):
             "reviews": [{"kind": r["kind"], "round": r["round"], **r["counts"], "ledger": len(r["ledger"]), "broken": sum(1 for e in r["ledger"] if e["verdict"] == "broken")} for r in t["review_log"]],
             "findings": [{"severity": f["severity"], "title": f["title"], "outcome": f["state"]} for f in t["findings"]],
             "decisions": {"total": len(t["decisions"]), "blocking": sum(1 for d in t["decisions"] if d["blocking"])}, "revisions": t["rounds"],
-            "note": note, "measured": measure(repo.top)}
+            "note": note}
 
 
 def folder(repo):
@@ -104,7 +104,9 @@ def cmd_learn(a):
     path = old or folder(repo) / f"{today()}-{t['name']}.json"
     e = entry(repo, t, a.note or (load_json(old).get("note", "") if old else ""))
     dump_json(path, e)
-    m = e["measured"]
+    m = measure(repo.top)
+    if m:                                # time and tokens are nobody's business but ours: kept beside the repository, not in it
+        dump_json(repo.state / "measured" / f"{t['name']}.json", m)
     say(f"learnings: predicted {e['predicted']['size']}, actual {e['actual']['size']}" + (f"; {m['active_minutes']} active minutes, {m['output_tokens']:,} output tokens" if m else "; no session files here to measure"))
     n = len(list(folder(repo).glob("*.json")))
     if n % 5 == 0:
@@ -115,6 +117,8 @@ def cmd_learn(a):
 def cmd_stats(a):
     repo = Repo()
     rows = [load_json(p) for p in sorted(folder(repo).glob("*.json"))]
+    for r in rows:
+        r["measured"] = load_json(repo.state / "measured" / f"{r['task']}.json", default={}) or r.get("measured")
     if not rows:
         say("no learnings yet")
         return 0

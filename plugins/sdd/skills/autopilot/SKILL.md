@@ -49,7 +49,7 @@ Stop when it says every step is done, or the task waits for a person.
 Never do an agent's step yourself in this conversation to save time: its fresh view is what makes the reviews mean something.
 
 ## 4. Open the pull request
-`sdd pr open`, yourself, here. It opens a draft when blocking decisions are open; that is intended. If it refuses, it says why; run `sdd next` and go on with 3. That is normal when the main branch has moved on.
+`sdd pr open`, yourself, here. It opens a draft when blocking decisions are open; that is intended. If it refuses, it says why; run `sdd next` and go on with 3. That is normal when the main branch has moved on. The same refusal twice, such as a sign-in that has expired: `sdd task block --why "…"` and report.
 
 ## 5. Report
 Short, in this order:

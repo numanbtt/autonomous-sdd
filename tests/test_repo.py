@@ -107,6 +107,35 @@ class Risk(Lab):
         self.assertNotIn("create_order()", out)
 
 
+class RiskInCSharp(Lab):
+    cfg_over = {"commands": {"check": "exit 0"}, "risk_paths": {"auth": [], "money": ["src/Billing/**"], "pii": [], "data": [], "integration": [], "infra": []}}
+    extra = {"src/Billing/Order.cs": "namespace Shop;\npublic class Order {\n  public decimal Total { get; private set; }\n  public void SetTotal(decimal total) {\n    Total = total;\n  }\n}\n",
+             "src/Web/Places.cs": """namespace Shop;
+public class Places {
+  private readonly IRepository<Order> _orderRepository;
+  private readonly ShopContext _context;
+  public async Task Repo(Order order) {
+    await _orderRepository.AddAsync(order);
+  }
+  public void Ef(Order order) {
+    _context.Orders.Add(order);
+  }
+  public void Entity(Order order) {
+    order.SetTotal(5);
+  }
+  public async Task<Order> Read(int id) {
+    return await _orderRepository.GetByIdAsync(id);
+  }
+}
+"""}
+
+    def test_the_usual_ways_to_save(self):
+        out = self.sdd("risk", "--explain")
+        for part in ("Repo(): writes _orderRepository.AddAsync", "Ef(): writes _context.Orders.Add", "Entity(): calls order.SetTotal"):
+            self.assertIn(part, out)
+        self.assertNotIn("Read()", out)
+
+
 class Size(Lab):
     def test_only_product_lines_count(self):
         self.files({"tests/test_big.py": "x = 1\n" * 400, "docs/note.md": "a\n" * 400, "package-lock.json": "{}\n" * 400, "shop/new.py": "x = 1\n" * 10})

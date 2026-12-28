@@ -101,8 +101,9 @@
     "shared_files": [],
     "read_prefixes": ["get", "search", "count", "find", "read", "is", "has", "check", "validate", "build", "generate", "ensure", "to", "list", "fetch", "load", "format", "parse", "calc", "compute", "map", "exists", "query", "select"],
     "write_patterns": [
-      "\\b(?P<target>\\w+?)(?:Repository|Repo|Dao|Store|Mapper)\\s*\\.\\s*(?:add|save|insert|create|update|upsert|delete|remove|persist|merge)\\w*\\s*\\(",
+      "\\b_*(?P<target>[A-Za-z]\\w*?)(?:Repository|Repo|Dao|Store|Mapper)\\s*\\.\\s*(?i:add|save|insert|create|update|upsert|delete|remove|persist|merge)\\w*\\s*\\(",
       "\\b(?:prisma|db|tx|client)\\.(?P<target>\\w+)\\.(?:create|createMany|update|updateMany|upsert|delete|deleteMany)\\s*\\(",
+      "\\b\\w*(?i:context|db)\\.(?P<target>\\w+)\\.(?:Add|Update|Remove|Attach|ExecuteUpdate|ExecuteDelete|BulkInsert)\\w*\\s*\\(",
       "\\b(?P<target>[A-Z]\\w+)\\.(?:create|bulkCreate|insertMany|updateOne|updateMany|findOneAndUpdate|findByIdAndUpdate|deleteOne|deleteMany|destroy|update|upsert)\\s*\\(",
       "\\b(?P<target>[A-Z]\\w+)\\.objects(?:\\.\\w+\\([^()]*\\))*\\.(?:create|bulk_create|update|update_or_create|get_or_create|delete)\\s*\\(",
       "\\b(?P<target>[A-Z]\\w+)::(?:create|insert|updateOrCreate|firstOrCreate|destroy|upsert)\\s*\\(",

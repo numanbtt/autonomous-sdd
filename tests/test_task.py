@@ -216,6 +216,13 @@ class Gates(Walk):
         self.edit(self.dir + "/design.md", "Nothing here.", "AC1: tests/test_orders.py", root=self.wt)
         self.s("step", "done", "design")
         self.assertIn("still says TBD", self.s("deltas", "apply", code=1))
+        self.s("decide", "--question", "Too strict?", "--decision", "No, see FR-ORD-+1", "--basis", "x", "--if-wrong", "FR-ORD-+1 in spec.md")
+        p = self.wt / self.dir / "spec.md"
+        p.write_text(p.read_text(encoding="utf-8").replace("| TBD |", "| `shop/orders.py#checkout` |"), encoding="utf-8")
+        self.s("deltas", "apply")
+        self.assertIn("| FR-ORD-003 | New. | a \\| b | `shop/orders.py#checkout` |", (self.wt / "docs/prd.md").read_text(encoding="utf-8"))
+        self.assertEqual(self.state()["decisions"][0]["if_wrong"], "FR-ORD-003 in spec.md")       # the real number everywhere
+        self.assertNotIn("FR-ORD-+1", p.read_text(encoding="utf-8"))
 
     def test_unplanned_risk_and_size_stop_the_build_step(self):
         self.start()
@@ -572,6 +579,39 @@ class WithJira(Lab):
         self.assertEqual(seen[0][1], "Basic bWVAZXhhbXBsZS5jb206czNjcmV0")
         self.assertIn("answered 404", self.sdd("ticket", "show", "SHOP-8", env=sign_in, code=1))
         server.shutdown()
+
+
+class Cleaning(Walk):
+    def test_only_merged_work_goes_and_nothing_is_lost(self):
+        self.whole()
+        branch = self.state()["branch"]
+        other = self.new_task(title="Still being built")
+        self.s("pr", "open")
+        self.assertIn("nothing to remove", self.sdd("clean"))                    # open pull request
+        self.server(merged=True)
+        self.files({"notes.txt": "mine"}, root=self.wt)
+        self.assertIn("1 uncommitted file", self.sdd("clean"))
+        (self.wt / "notes.txt").unlink()
+        self.files({"shop/late.py": "x = 1\n"}, root=self.wt)
+        self.commit("feat: late", cwd=self.wt)
+        self.assertIn("1 commit(s) that were never pushed", self.sdd("clean"))
+        self.git("reset", "-q", "--hard", "HEAD~1", cwd=self.wt)
+        self.assertIn("run this from", self.s("clean"))
+        self.assertIn("would go refuse-empty-orders", self.sdd("clean", "--dry-run"))
+        self.assertTrue(self.wt.is_dir())
+        self.assertIn("removed  refuse-empty-orders", self.sdd("clean"))
+        self.assertFalse(self.wt.exists())
+        self.assertEqual(self.git("branch", "--list", branch), "")
+        self.assertTrue(other.is_dir())
+
+    def test_an_abandoned_task(self):
+        self.start()
+        self.sdd("save", "-m", "x", cwd=self.wt)
+        self.s("task", "abandon")
+        self.s("save", "-m", "abandoned")
+        self.assertIn("never pushed", self.sdd("clean"))                         # its notes exist nowhere else
+        self.git("push", "-q", "origin", self.state()["branch"], cwd=self.wt)
+        self.assertIn("removed", self.sdd("clean"))
 
 
 class Private(Walk):

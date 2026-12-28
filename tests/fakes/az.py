@@ -11,6 +11,7 @@ OPTIONS = {
     "repos show": {"--project", "--repository"}, "account show": set(),
     "repos pr list": {"--project", "--repository", "--source-branch", "--target-branch", "--status"},
     "repos pr create": {"--project", "--repository", "--source-branch", "--target-branch", "--title", "--description", "--draft", "--work-items"},
+    "repos pr show": {"--id"},
     "repos pr update": {"--id", "--title", "--description", "--draft"},
     "boards work-item show": {"--id", "--expand"}, "boards iteration project list": {"--project"},
     "devops invoke": {"--area", "--resource", "--http-method", "--route-parameters", "--api-version", "--in-file"},
@@ -41,6 +42,8 @@ elif name == "repos pr create":
     out = {"pullRequestId": 70 + len(s["prs"]), "isDraft": get("--draft") == "true", "title": get("--title"), "description": get("--description"), "workItems": opts.get("--work-items", []),
            "sourceRefName": "refs/heads/" + get("--source-branch"), "targetRefName": "refs/heads/" + get("--target-branch")}
     s["prs"].append(out)
+elif name == "repos pr show":
+    out = dict(next(p for p in s["prs"] if str(p["pullRequestId"]) == get("--id")), status="completed" if s.get("merged") else "active")
 elif name == "repos pr update":
     out = next(p for p in s["prs"] if str(p["pullRequestId"]) == get("--id"))
     for k, f in (("--title", "title"), ("--description", "description")):

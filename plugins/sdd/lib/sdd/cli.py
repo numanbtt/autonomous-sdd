@@ -141,6 +141,8 @@ def build():
     p.add_argument("--timeout-min", type=int)
     p.add_argument("--permission-mode")
     p.add_argument("--dry-run", action="store_true")
+    p = cmd("clean", "clean", "cmd_clean", "remove the folders of merged tasks and old run data")
+    p.add_argument("--dry-run", action="store_true", help="only say what would go")
     p = cmd("graph", "graph", "cmd_graph", "the optional code graph")
     p.add_argument("action", choices=("status", "install", "affected", "explain", "query", "path", "hubs"))
     p.add_argument("words", nargs="*")

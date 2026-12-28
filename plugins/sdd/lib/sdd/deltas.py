@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import re
 
-from .core import RULE, Repo, SddError, read, say, today, write
+from .core import RULE, Repo, SddError, exclusive, read, say, today, write
 from .tree import show
 
 SECTION = "## Requirement deltas"
@@ -298,17 +298,23 @@ def apply(repo, t):
                 after = after.replace(f"[Defect {rid}]", f"[Fixed {rid}]")
             if after != before:
                 write(p, after)
-    note = read(f)
-    for ph, rid in mapping.items():
-        note = re.sub(re.escape(ph) + r"\b", rid, note)
-    note = note.replace(SECTION, f"{SECTION} (applied {today()})", 1)
-    write(f, note)
+    def numbered(s):
+        return PLACEHOLDER.sub(lambda m: mapping.get(m.group(0), m.group(0)), s)
+    write(f, read(f).replace(SECTION, f"{SECTION} (applied {today()})", 1))
+    if mapping:                    # the task's own texts and decisions speak of the new requirements too
+        from . import task
+        for p in f.parent.glob("*.md"):
+            write(p, numbered(read(p)))
+        for d in t["decisions"]:
+            d.update({k: numbered(d[k]) for k in ("question", "decision", "basis", "if_wrong")})
+        task.save(repo, t)
     for d in done:
         say(d)
     say(f"deltas: {len(done)} applied to {repo.cfg['paths']['prd']}")
     return done
 
 
+@exclusive
 def cmd_deltas(a):
     repo = Repo()
     from . import task

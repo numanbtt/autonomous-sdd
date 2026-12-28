@@ -58,6 +58,10 @@ class Host:
         """What reviewers wrote and nobody resolved yet: [{by, at, where, text}]"""
         raise SddError("comments can't be read from this host; copy them into the conversation", 10)
 
+    def state(self, pr):
+        """open, merged, closed, or unknown when the host can't be asked"""
+        return "unknown"
+
     def answer(self, pr, text):
         """Post one comment."""
         raise SddError("this host can't be written to; a person posts the answer", 10)
@@ -126,6 +130,10 @@ class GitHub(Host):
                 out += [{"by": who(x), "at": x["createdAt"], "where": f"{th['path']}:{th.get('line') or ''}", "text": x["body"]} for x in th["comments"]["nodes"]]
         return out
 
+    def state(self, pr):
+        d = self.api(f"repos/{self.cfg['repository']}/pulls/{pr['id']}", what="reading the pull request")
+        return "merged" if d.get("merged_at") else d["state"]
+
     def answer(self, pr, text):
         with text_files(body=text) as f:
             self.api(f"repos/{self.cfg['repository']}/issues/{pr['id']}/comments", "-X", "POST", "-F", f"body=@{f['body']}", what="posting the answer")
@@ -193,6 +201,10 @@ class AzureRepos(Host):
                     for c in th.get("comments", []) if c.get("commentType") == "text" and c.get("content")]
         return out
 
+    def state(self, pr):
+        d = self.az("repos", "pr", "show", "--id", str(pr["id"]), what="reading the pull request")
+        return {"active": "open", "completed": "merged", "abandoned": "closed"}.get(d.get("status"), "unknown")
+
     def answer(self, pr, text):
         thread = {"comments": [{"parentCommentId": 0, "content": text, "commentType": 1}], "status": 4}
         with text_files(thread=json.dumps(thread)) as f:
@@ -253,6 +265,10 @@ class GitLab(Host):
                     p = n.get("position") or {}
                     out.append({"by": n["author"]["username"], "at": n["created_at"], "where": f"{p.get('new_path')}:{p.get('new_line') or ''}" if p.get("new_path") else "", "text": n["body"]})
         return out
+
+    def state(self, pr):
+        d = self.api(f"{self.project}/merge_requests/{pr['id']}", what="reading the merge request")
+        return {"opened": "open"}.get(d["state"], d["state"])
 
     def answer(self, pr, text):
         with text_files(body=text) as f:

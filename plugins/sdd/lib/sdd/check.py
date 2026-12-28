@@ -77,16 +77,25 @@ def suspects(output):
 
 
 def execute(cmd, cwd, log, timeout):
-    """Run a shell command with its output in a file. Returns the exit code, or None on timeout."""
+    """Run a shell command with its output in a file. Returns the exit code, or None on timeout.
+    Whatever the command left running (build servers, watchers) is ended with it."""
     env = dict(os.environ, CI="true", NO_COLOR="1", FORCE_COLOR="0", DOTNET_CLI_TELEMETRY_OPTOUT="1")
+    if os.name == "nt":
+        env.update(MSBUILDDISABLENODEREUSE="1", UseSharedCompilation="false")   # no process groups to end them by
     with open(log, "wb") as fh:
         kw = {} if os.name == "nt" else {"start_new_session": True}
         proc = subprocess.Popen(cmd, cwd=str(cwd), shell=True, env=env, stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT, **kw)
         try:
-            return proc.wait(timeout)
+            code = proc.wait(timeout)
         except subprocess.TimeoutExpired:
             kill_tree(proc)
             return None
+        if os.name != "nt":
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError):
+                pass
+        return code
 
 
 def kill_tree(proc):

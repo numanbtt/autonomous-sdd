@@ -1,6 +1,9 @@
 """Rules that look at a real repository: fingerprints, the check, risk, size, documents, detection."""
 import json
+import os
+import subprocess
 import sys
+import time
 import unittest
 
 from tests.helpers import Lab, config
@@ -29,6 +32,19 @@ class Checking(Lab):
         self.edit("shop/orders.py", "price * qty", "price + qty")
         self.assertIn("GREEN", self.sdd("check", "--ref", "origin/main"))
         self.assertEqual(len(self.git("worktree", "list").split("\n")), 1)
+
+    @unittest.skipIf(os.name == "nt", "process groups")
+    def test_nothing_is_left_running(self):
+        mark = self.tmp / "helper.py"
+        mark.write_text("import time; time.sleep(60)")
+        self.sdd("config", "set", "commands.check=" + json.dumps(f'"{sys.executable}" "{mark}" & sleep 0.3; exit 0'))
+        self.assertIn("GREEN", self.sdd("check"))
+        for _ in range(20):
+            left = subprocess.run(["pgrep", "-f", str(mark)], stdout=subprocess.PIPE, encoding="utf-8").stdout.split()
+            if not left:
+                break
+            time.sleep(0.1)
+        self.assertEqual(left, [])
 
     def test_a_timeout_stops_everything(self):
         self.sdd("config", "set", f'commands.check={json.dumps(f"{chr(34)}{sys.executable}{chr(34)} -c {chr(34)}import time; time.sleep(30){chr(34)}")}', "commands.timeout_min=0.02")

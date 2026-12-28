@@ -4,6 +4,7 @@ A person reviews and merges. Nothing here can approve, merge or auto-complete.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -12,7 +13,7 @@ import tempfile
 from . import check, config, hosts, review, risk, store, task
 from .core import RULE, Repo, SddError, git, git_ok, natural, read, run, say
 from .hosts import ANSWER
-from .tree import fingerprint, fits, size
+from .tree import fingerprint, fits, show, size
 
 
 # ------------------------------------------------------------------ gates
@@ -54,6 +55,31 @@ def parts(repo, t):
     return title, {k.strip().lower(): v.strip() for k, v in re.findall(r"^## ([^\n]+)\n(.*?)(?=^## |\Z)", text, re.M | re.S)}
 
 
+RULES = {".sdd/config.json": "the rules of the process", ".sdd/baseline.json": "the list of failures that are accepted", ".mcp.json": "the tools an agent may use",
+         ".claude/settings.json": "what an agent may do without asking", ".worktreeinclude": "files copied into each task's folder"}
+
+
+def rule_changes(repo, base):
+    """What this task changed about the very rules it was judged by. A person has to see that first."""
+    names = [n for n in repo.git("diff", "--name-only", "-z", base, "HEAD").split("\0") if n]
+    out = [f"`{n}`: {RULES[n]}" for n in names if n in RULES] + [f"`{n}`: runs by itself in agents' sessions" for n in names if n.startswith(".claude/hooks/")]
+    cmd = config.command(repo.cfg, "check")
+    if "package.json" in names and re.search(r"\b(?:npm|pnpm|yarn|bun)\b", cmd):
+        def scripts(text):
+            try:
+                return json.loads(text or "{}").get("scripts", {})
+            except ValueError:
+                return {}
+        old, new = scripts(show(repo, base, "package.json")), scripts(show(repo, "HEAD", "package.json"))
+        for name in sorted(set(old) | set(new)):
+            if old.get(name) != new.get(name) and re.search(rf"(?<![\w:-]){re.escape(re.sub('^(pre|post)', '', name))}(?![\w:-])", cmd):
+                out.append(f"`package.json`, script `{name}`: was `{old.get(name, 'not there')}`, is `{new.get(name, 'gone')}`")
+    for n in names:
+        if n != "package.json" and (re.search(rf"(?<![\w/.-])(?:\./)?{re.escape(n)}(?![\w/.-])", cmd) or n in ("Makefile", "makefile", "justfile") and re.search(r"\b(?:make|just)\b", cmd)):
+            out.append(f"`{n}`: part of the check")
+    return out
+
+
 def table(head, rows):
     return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(task.cell(c) for c in r) + " |" for r in rows])
 
@@ -72,6 +98,9 @@ def compose(repo, t, stage, host):
         open_.sort(key=lambda d: not d["blocking"])
         rows = [(d["id"], ("**Blocking.** " if d["blocking"] else "") + d["question"], d["decision"], d["if_wrong"] or "–") for d in open_]
         blocks.append((1, "Decisions that need your eyes", "Made without a person while building this.\n\n" + table(("#", "Question", "What was decided", "If wrong, change"), rows)))
+    rules = rule_changes(repo, repo.merge_base())
+    if rules:
+        blocks.append((1, "This changes the rules it was checked by", "Please look at these first.\n\n" + "\n".join("- " + r for r in rules)))
     blocks.append((1, "What", own.get("what", "")))
     why = own.get("why", "")
     if delivered:
@@ -84,6 +113,10 @@ def compose(repo, t, stage, host):
     if changed:
         rows = [f"- `{e['file']}`{' `' + e['function'] + '()`' if e['function'] else ''}: {e['note']}" for e in changed]
         blocks.append((2, "Existing behaviour that changes", "\n".join(dict.fromkeys(rows))))
+    weaker = [e for r in t["review_log"] if r["kind"] != "followup" for e in r["ledger"] if e["kind"] == "test"]
+    if weaker:
+        rows = [f"- `{e['file']}`{' `' + e['function'] + '()`' if e['function'] else ''}: {e['note']}" for e in weaker]
+        blocks.append((2, "Existing tests that changed", "\n".join(dict.fromkeys(rows))))
     acs = task.criteria(repo, t)
     if acs:
         rows = []

@@ -13,9 +13,9 @@ import shlex
 import sys
 
 from . import config
-from .core import Repo, SddError, natural
+from .core import Repo, SddError, git, natural
 
-WRAPPERS = {"command", "builtin", "nohup", "time", "exec", "noglob", "sudo", "env", "stdbuf", "nice", "winpty"}
+WRAPPERS = {"command", "builtin", "nohup", "time", "exec", "noglob", "sudo", "env", "stdbuf", "nice", "winpty", "xargs"}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path"}
 PUSH_VALUES = {"-o", "--push-option", "--repo", "--receive-pack", "--exec", "--recurse-submodules"}
@@ -78,13 +78,23 @@ def unwrap(words):
 
 
 def git_parts(words, cwd):
-    """(folder, subcommand, arguments) of a git command."""
-    i = 1
+    """(folder, subcommand, arguments, aliases given on the command line) of a git command."""
+    i, aliases = 1, {}
     while i < len(words) and words[i].startswith("-"):
-        if words[i] == "-C" and i + 1 < len(words):
-            cwd = os.path.join(cwd, os.path.expanduser(words[i + 1]))
+        value = words[i + 1] if i + 1 < len(words) else ""
+        if words[i] == "-C":
+            cwd = os.path.join(cwd, os.path.expanduser(native(value)))
+        elif words[i] == "-c" and value.lower().startswith("alias."):
+            aliases[value[6:].partition("=")[0]] = value.partition("=")[2]
         i += 2 if words[i] in VALUE_OPTIONS else 1
-    return cwd, words[i] if i < len(words) else "", words[i + 1:]
+    return cwd, words[i] if i < len(words) else "", words[i + 1:], aliases
+
+
+# Commands that can't be aliases and need no look. Anything else is asked for in git's configuration.
+PLAIN = {"add", "am", "apply", "archive", "bisect", "blame", "branch", "cat-file", "check-ignore", "checkout", "cherry-pick", "clean", "clone", "config", "describe", "diff", "difftool", "fetch", "format-patch",
+         "fsck", "gc", "grep", "help", "init", "log", "ls-files", "ls-remote", "ls-tree", "merge-base", "mv", "notes", "pull", "range-diff", "reflog", "remote", "restore", "rev-list", "rev-parse", "revert", "rm",
+         "shortlog", "show", "show-ref", "sparse-checkout", "stash", "status", "submodule", "switch", "symbolic-ref", "update-index", "version", "worktree", ""}
+WATCHED = {"push", "commit", "merge", "reset", "rebase", "tag"}
 
 
 def native(path):
@@ -102,13 +112,18 @@ def judge(text, cwd):
             return "this push could not be read for checking (unbalanced quotes?). Run it as one plain `git push <remote> <branch>`, or use `sdd pr open`."
         return None
     for words in simple:
-        if words[0] == "cd" and len(words) > 1:
+        if words[0] in ("cd", "pushd", "set-location") and len(words) > 1:
             cwd = os.path.join(cwd, os.path.expanduser(native(words[1])))
             continue
         reason = None
         if words[0] == "git":
-            folder, sub, args = git_parts(words, cwd)
-            if sub in ("push", "commit", "merge", "reset", "rebase", "tag"):
+            folder, sub, args, aliases = git_parts(words, cwd)
+            if sub not in PLAIN and sub not in WATCHED:
+                meant = aliases.get(sub) or git(["config", "--get", f"alias.{sub}"], folder if os.path.isdir(folder) else None, check=False)
+                if meant:
+                    line = meant[1:] if meant.startswith("!") else "git " + meant
+                    reason = judge(line + " " + " ".join(shlex.quote(x) for x in args), folder)
+            elif sub in WATCHED:
                 repo = sdd_repo(folder)
                 reason = git_rule(repo, sub, args) if repo else None
         elif words[0] in ("gh", "glab", "az"):
@@ -131,12 +146,25 @@ def host_rule(words):
     person = "A person reviews and merges every pull request; the agent only opens them."
     if words[0] == "gh" and re.search(r"\bpr (?:merge\b|review\b.*(?:--approve|-\w*a\b)|close\b)", line):
         return person
-    if words[0] == "gh" and words[1:2] == ["api"] and re.search(r"/pulls/\d+/(?:merge|reviews)|/merges\b|enablePullRequestAutoMerge|mergePullRequest", line):
-        return person
-    if words[0] == "glab" and re.search(r"\bmr (?:merge|approve|close)\b|/merge_requests/\d+/(?:merge|approve)", line):
-        return person
-    if words[0] == "az" and re.search(r"\brepos pr set-vote\b|\brepos policy\b|\brepos pr (?:update|create)\b.*(?:--status|--auto-complete|--bypass-policy)", line):
-        return person
+    writes = re.search(r"(?:-X|--method|--http-method)[ =]?(?:POST|PUT|PATCH|DELETE)\b", line, re.I)
+    around = "This changes branches, tags or settings on the server directly, past every check. Use a pull request; `sdd pr open` makes it."
+    if words[0] == "gh":
+        if words[1:2] == ["api"] and re.search(r"/pulls/\d+/(?:merge|reviews)|/merges\b|enablePullRequestAutoMerge|mergePullRequest", line):
+            return person
+        if re.search(r"\b(?:release (?:create|delete|edit)|repo (?:delete|edit|archive|rename|sync)|ruleset|secret (?:set|delete))\b", line):
+            return around
+        if words[1:2] == ["api"] and (writes and re.search(r"/git/refs|/contents/|/branches/[^ ]+/protection|/rulesets|/releases|/actions/secrets", line) or re.search(r"createCommitOnBranch|updateRef|deleteRef|createRef", line)):
+            return around
+    if words[0] == "glab":
+        if re.search(r"\bmr (?:merge|approve|close)\b|/merge_requests/\d+/(?:merge|approve)", line):
+            return person
+        if re.search(r"\brelease (?:create|delete)\b|\brepo delete\b", line) or writes and re.search(r"/repository/(?:branches|commits|files|tags)|/protected_branches", line):
+            return around
+    if words[0] == "az":
+        if re.search(r"\brepos pr set-vote\b|\brepos policy\b|\brepos pr (?:update|create)\b.*(?:--status|--auto-complete|--bypass-policy)", line):
+            return person
+        if re.search(r"\brepos (?:ref (?:create|delete|update|unlock)|delete|update|import)\b", line) or writes and re.search(r"--resource[ =]?(?:refs|pushes|pullRequests|pullRequestReviewers)\b", line, re.I):
+            return around
     return None
 
 
@@ -209,6 +237,13 @@ def push_rule(repo, args):
     if everything:
         return "push one branch at a time, by name."
     current = repo.branch()
+    if len(names) < 2:                      # git decides by its configuration what goes where
+        remote = names[0] if names else repo.git("config", f"branch.{current}.pushRemote", check=False) or repo.git("config", "remote.pushDefault", check=False) or repo.git("config", f"branch.{current}.remote", check=False) or cfg["repo"]["remote"]
+        if repo.git("config", "push.default", check=False) == "matching" or repo.git("config", "--get-all", f"remote.{remote}.push", check=False):
+            return f"git is configured to push more than this branch here. Name it: git push {remote} {current}"
+        where = repo.git("rev-parse", "--abbrev-ref", "@{push}", check=False) or ""
+        if where.startswith(remote + "/") and where[len(remote) + 1:] != current:
+            names = [remote, f"{current}:{where[len(remote) + 1:]}"]
     pairs = []
     for ref in names[1:] or [current]:
         src, _, dst = ref.partition(":")

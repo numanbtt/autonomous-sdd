@@ -162,6 +162,30 @@ class Life(Walk):
         self.assertFalse(self.server()["prs"][0]["draft"])
         self.assertEqual(self.git("status", "--porcelain", cwd=self.wt), "")
 
+    def test_changed_rules_and_weaker_tests_are_shown_first(self):
+        self.files({"package.json": json.dumps({"scripts": {"test": "vitest run", "lint": "eslint ."}}), "scripts/check.sh": "exit 0\n"})
+        self.sdd("config", "set", 'commands.check="npm test --if-present >/dev/null; sh scripts/check.sh"')
+        self.commit("chore: node")
+        self.git("push", "-q", "origin", "main")
+        self.start("--risk", "money,infra")
+        self.criteria()
+        self.edit("tests/test_orders.py", "        self.assertEqual(orders.create_order(\"a\", [(2, 3)]), 6)\n", "        orders.create_order(\"a\", [(2, 3)])\n", root=self.wt)
+        self.write_tests()
+        self.files({"package.json": json.dumps({"scripts": {"test": "true", "lint": "eslint . --fix"}}), "scripts/check.sh": "true\n"}, root=self.wt)
+        self.build()
+        self.s("config", "set", "size.S.files=9")
+        self.s("save", "-m", "rules")
+        self.s("check")
+        self.s("step", "done", "develop")
+        self.reviews()
+        self.finish()
+        out = self.s("pr", "open", "--dry-run")
+        top = out[:out.index("## What")]
+        for part in ("rules it was checked by", "`.sdd/config.json`: the rules", "script `test`: was `vitest run`, is `true`", "`scripts/check.sh`: part of the check"):
+            self.assertIn(part, top)
+        self.assertNotIn("lint", top)
+        self.assertIn("## Existing tests that changed\n- `tests/test_orders.py`", out)
+
     def test_a_replaced_decision_is_not_shown_again(self):
         self.whole()
         self.s("decide", "--question", "Which way?", "--decision", "The first way", "--blocking", "--basis", "x")
@@ -365,14 +389,31 @@ class Guard(Walk):
             with self.subTest(bad):
                 self.assertNotEqual(self.hook(bad), "")
 
+    def test_pushes_that_hide_behind_configuration(self):
+        self.git("config", "alias.p", "push origin")
+        self.git("config", "alias.ship", "!git push origin HEAD:main")
+        self.git("checkout", "-q", "-b", "side", "origin/main")                       # its upstream is main
+        for bad in ("git p main", "git ship", "git -c alias.x=push x origin main", "echo main | xargs git push origin main", "pushd . && git push origin main"):
+            with self.subTest(bad):
+                self.assertIn("nobody pushes straight to main", self.hook(bad))
+        self.assertEqual(self.hook("git push origin side"), "")
+        self.git("config", "push.default", "upstream")
+        self.assertIn("nobody pushes straight to main", self.hook("git push"))
+        self.git("config", "push.default", "matching")
+        self.assertIn("Name it", self.hook("git push"))
+        self.assertEqual(self.hook("git unknown-thing main"), "")
+
     def test_history_and_merges(self):
         for bad in ("git reset --hard HEAD~1", "git commit --amend -m x", "git commit -nm x", "git commit --no-verify -m x", "git tag v1", "git rebase origin/main",
                     "gh pr merge 3 --squash", "gh pr review 3 --approve", "gh api -X PUT repos/a/b/pulls/3/merge", "glab mr merge 3", "glab mr approve 3", "az repos pr set-vote --id 3 --vote approve",
-                    "az repos pr update --id 3 --status completed", "az repos pr update --id 3 --auto-complete true"):
+                    "az repos pr update --id 3 --status completed", "az repos pr update --id 3 --auto-complete true", "gh release create v1", "gh repo delete a/b --yes", "gh api -X DELETE repos/a/b/git/refs/heads/x",
+                    "gh api --method PUT repos/a/b/contents/x.md -f content=x", "gh api graphql -f query='mutation { mergePullRequest(input: {}) { x } }'", "az repos ref delete --name heads/x", "gh pr merge --auto 3",
+                    "az devops invoke --area git --resource pullRequests --http-method PATCH --route-parameters a=b", "glab api -X POST projects/1/repository/commits"):
             with self.subTest(bad):
                 self.assertNotEqual(self.hook(bad), "")
         for good in ("git status", "git commit -m 'never git push --force'", "git tag", "git tag -l", "git reset HEAD x", "gh pr view 3", "gh pr review 3 --comment -b hi", "az repos pr list", "git log --oneline",
-                     "echo 'git push origin main'", "git fetch origin main", "git merge origin/main", "git stash"):
+                     "echo 'git push origin main'", "git fetch origin main", "git merge origin/main", "git stash", "gh api repos/a/b/git/refs", "gh release list", "gh issue create -t x -b y", "gh pr comment 3 -b ok", "gh repo view a/b", "gh run view 3",
+                     "az repos ref list", "az repos show --repository x", "git log --grep push", "git config push.default simple"):
             with self.subTest(good):
                 self.assertEqual(self.hook(good), "")
 

@@ -36,7 +36,7 @@ Money, sign-in, personal data, data changes, other systems and infrastructure al
 
 Nobody answers questions while autopilot works, so it decides: from the spec, earlier decisions, the catalog, the documents, then the code. Each decision is in the pull request with its reason and what to change if it is wrong. Without a source it takes the most careful option, marks it **blocking**, and opens a draft.
 
-Go through them with `/sdd:resume <task>`. It updates the pull request and takes it out of draft.
+Go through them with `/sdd:resume <task>`. It updates the pull request, lists what you settled, and takes it out of draft. Whatever people write into the pull request, above or below the generated text, stays.
 
 If the work turns out to need something you haven't approved, such as a schema change, the task stops and says what it found.
 

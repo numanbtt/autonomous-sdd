@@ -16,7 +16,7 @@ If nothing settles it, take the most careful option that can be undone: behaviou
 
 **Write it down**, one per question a person would have been asked:
 `sdd decide --question "…" --decision "…" --basis "<file § section, or path#name>" --confidence high|medium|low --if-wrong "<which file or criterion to change>" [--blocking]`
-Without `--basis`, or with low confidence, it is blocking automatically. If a later decision replaces an earlier one: `--replaces N`.
+Without `--basis`, or with low confidence, it is blocking automatically. If a later decision replaces an earlier one: `--replaces N`; it stays blocking if that one was.
 
 Record what the person asking for this could have wanted differently: what users see, what is stored, what is refused, what is left out. They read each one in the pull request. Don't record how you followed the process, which document you updated, or names and places that follow precedent.
 

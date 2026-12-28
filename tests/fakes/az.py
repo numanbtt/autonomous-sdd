@@ -11,7 +11,7 @@ OPTIONS = {
     "repos show": {"--project", "--repository"}, "account show": set(),
     "repos pr list": {"--project", "--repository", "--source-branch", "--target-branch", "--status"},
     "repos pr create": {"--project", "--repository", "--source-branch", "--target-branch", "--title", "--description", "--draft", "--work-items"},
-    "repos pr show": {"--id"}, "repos policy list": {"--project", "--repository-id", "--branch"},
+    "repos pr show": {"--id"},
     "repos pr update": {"--id", "--title", "--description", "--draft"},
     "boards work-item show": {"--id", "--expand"}, "boards iteration project list": {"--project"},
     "devops invoke": {"--area", "--resource", "--http-method", "--route-parameters", "--api-version", "--in-file"},
@@ -33,11 +33,7 @@ while i < len(a):
         i += 1
     opts[key] = values
 get = lambda k: opts.get(k, [""])[0]  # noqa: E731
-if name == "repos show":
-    out = {"id": "r1"}
-elif name == "repos policy list":
-    out = [{"isEnabled": True, "isBlocking": True}] if s.get("protected") else []
-elif name == "account show":
+if name == "account show":
     out = {"user": {"name": "dev@example.com"}}
 elif name == "repos pr list":
     out = [p for p in s["prs"] if p["sourceRefName"] == "refs/heads/" + get("--source-branch") and p["targetRefName"] == "refs/heads/" + get("--target-branch")]

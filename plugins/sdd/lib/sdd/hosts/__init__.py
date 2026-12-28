@@ -205,11 +205,6 @@ class AzureRepos(Host):
         d = self.az("repos", "pr", "show", "--id", str(pr["id"]), what="reading the pull request")
         return d.get("title") or "", d.get("description") or ""
 
-    def protected(self, branch):
-        r = self.az("repos", "show", *self.where(), what="reading the repository")
-        rows = self.az("repos", "policy", "list", "--project", self.cfg["project"], "--repository-id", r["id"], "--branch", branch, what="reading the branch policies")
-        return any(x.get("isEnabled") and x.get("isBlocking") for x in rows)
-
     def publish(self, pr):
         self.az("repos", "pr", "update", "--id", str(pr["id"]), "--draft", "false", what="publishing the pull request")
 

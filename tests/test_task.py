@@ -642,7 +642,7 @@ class WithTheRealAzureTool(Walk):
         self.s("decide", "--resolve", "1")
         self.s("save", "-m", "resolved")
         self.assertIn("updated", self.s("pr", "open"))
-        self.assertNotIn("Refuse or warn?", self.azure.prs[0]["description"])
+        self.assertIn("## Settled by a person\n- Refuse or warn?", self.azure.prs[0]["description"])
         self.s("pr", "publish")
         self.assertFalse(self.azure.prs[0]["isDraft"])
         self.s("pr", "open", "--stage", "live", "--confirmed", "Sam tried it on staging")

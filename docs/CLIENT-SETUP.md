@@ -17,14 +17,14 @@ About half a day, most of it reading what setup wrote.
 3. **Give it its own sign-in**, so clients never mix. Ask Claude to run `sdd connect gh --isolate` (or `az`, `glab`); it prints the command for you to run. From then on tickets, pull requests and git in this repository use that account. If the repository is cloned over ssh, git keeps using your ssh key.
 4. **`/sdd:setup`**, or `/sdd:setup --private` if nothing of the process may enter the repository. To offer the plugin to everyone who opens the project, have it run `sdd init apply --team numanbtt/autonomous-sdd` before the pull request.
 5. **Read what it wrote, with the client.** Start with `risk_paths` in `.sdd/config.json`: what would hurt here? Then the questions it lists. Then the defects it found; they are often the best argument for the whole thing.
-6. **Turn on branch protection** at the host: pull request and one approval required. The plugin holds its own agents back; only the host holds everyone back.
+6. **Turn on branch protection** at the host: pull request and one approval required. The plugin holds its own agents back; only the host holds everyone back. On GitHub and GitLab `sdd doctor` says whether it is on.
 7. **Merge the setup pull request**, then `git pull` in the main checkout.
 8. **A small open ticket first**: `/sdd:autopilot <ticket>`. Go through the pull request together, including what the reviews found.
 9. **Two or three more**, of different kinds, before you promise anything about speed.
 
 ## After a week
 
-- `sdd stats`: time, tokens, findings, where size or risk was misjudged.
+- `sdd stats`: time, tokens, findings, where size or risk was misjudged. Time and tokens stay on your machine; they are not in the client's repository.
 - `/sdd:calibrate`: turn that into better rules, with your approval.
 
 ## Every machine after the first

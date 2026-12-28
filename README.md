@@ -69,6 +69,8 @@ Its guard watches the commands Claude runs in a repository that uses SDD. Branch
 | Jira | – | yes | on sample data only |
 | Anything else | pushes the branch and writes the text | pass the request as text | – |
 
+Tested on macOS, and its own test-suite on Linux too. The Windows parts have been reviewed independently, but not run on Windows yet.
+
 Signing in happens in your browser. Only Jira needs a token: `JIRA_EMAIL` and `JIRA_API_TOKEN` (or `JIRA_TOKEN`) in your environment, or a connected Jira tool.
 
 If documents of this process may not enter a repository, run `/sdd:setup --private`: they stay on your machine, and pull requests hold product code only.

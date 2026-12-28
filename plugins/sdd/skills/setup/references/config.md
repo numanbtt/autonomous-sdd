@@ -20,7 +20,7 @@ One entry when changes go straight into the base branch; that is the default, so
 ## `commands`
 Each runs from the root of a worktree, on every machine the team uses. A value can differ by system: `{"default": "…", "windows": "…"}`.
 - `setup` installs dependencies in a fresh worktree.
-- `check` is everything that must pass before a pull request: types, lint, build, tests. Look at what the pipeline runs and match it, minus what needs secrets or a deployment. Make it quiet: only errors and failing tests should print. It must not need a running service nobody told you about, and must never touch a shared or live system.
+- `check` is everything that must pass before a pull request: types, lint, build, tests. Look at what the pipeline runs and match it, minus what needs secrets or a deployment. Make it quiet with the tools' own options (`-q`, `--silent`, `-v q`), so that only errors and failing tests print. Never with a pipe, `|| true` or `;`: they turn a failure into success, and `sdd config check` refuses them. It must not need a running service nobody told you about, and must never touch a shared or live system.
 - `build`, `test`, `test_one` (with `{}` where the filter goes) for quick feedback while building.
 - `smoke`: only if there is a command that exercises the running application and is safe for an agent. Otherwise leave it out.
 Try each of them once: `sdd run setup`, `sdd run build`, `sdd run test`, `sdd run test_one "<something small>"`.
@@ -28,7 +28,7 @@ Try each of them once: `sdd run setup`, `sdd run build`, `sdd run test`, `sdd ru
 If tests need files git doesn't track, such as a `.env.test`, list them in `.worktreeinclude` at the repository root: they are copied into each new worktree.
 
 ## `tests`
-Patterns of the files that are tests. The defaults cover the usual layouts. `git ls-files` through them: if this project keeps tests elsewhere, set the list.
+Patterns of the files that are tests. The defaults cover the usual layouts. `git ls-files` through them: if this project keeps tests elsewhere, set the list. A folder called `spec` or `test` that holds product code must not match.
 
 ## `risk_paths`
 The most important part. A change in one of these places gets a security review, and a second look at money and data. The draft was made from folder names, so it is wrong in both directions.

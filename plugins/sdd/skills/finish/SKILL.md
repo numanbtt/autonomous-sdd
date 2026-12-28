@@ -13,7 +13,7 @@ Finish task $ARGUMENTS.
 If the task already has a pull request (`sdd pr show`), this is an update or a later stage: go straight to 6.
 
 ## 1. Prove the criteria
-`sdd ac list`. For each: open the test and make sure it would fail if the criterion were broken. Then `sdd ac prove AC1 --by "<test file>: <test name>"`. One that no automated test can prove here: `sdd ac open AC4 --why "<exactly what a person has to do and what they should see>"`. Never claim a proof you haven't looked at.
+`sdd ac list`. For each: open the test and make sure it would fail if the criterion were broken. Then `sdd ac prove AC1 --by "<test file>: <test name>"`, with the name exactly as it stands in the file. One that no automated test can prove here: `sdd ac open AC4 --why "<exactly what a person has to do and what they should see>"`. Never claim a proof you haven't looked at.
 
 If a smoke command exists (`sdd config get commands.smoke`), run `sdd run smoke`. Don't start the application any other way: its settings may point at a shared or live system.
 

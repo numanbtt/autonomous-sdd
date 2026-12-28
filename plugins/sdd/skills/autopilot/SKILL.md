@@ -20,7 +20,7 @@ Take the first that fits:
 1. **`--unattended` is in the arguments**: the first word is a task's name, this folder is its worktree, and nobody is there to answer. Go to 3, and see "Unattended" below.
 2. **The name of an open task** (`sdd task list`): enter its worktree (`EnterWorktree` with its `path`), go to 3.
 3. **Two or more tickets**: run `sdd guide autopilot/batch` and follow that instead.
-4. **One ticket, or a request in words**: go to 2.
+4. **One ticket, or a request in words**: go to 2. If this session still sits in an earlier task's folder, leave it first with `ExitWorktree`, keeping the folder.
 
 If `sdd` isn't found, the plugin isn't loaded in this session: say so and stop. If it says the repository isn't set up, tell the person to run `/sdd:setup` first and stop.
 
@@ -43,14 +43,13 @@ Stop when it says every step is done, or the task waits for a person.
 | Report | Do |
 |---|---|
 | `STOPPED ask-first: …` | Ask the person, as in 2. Go ahead → `sdd task approve --why "…"`, then `sdd next` again. Stop → `sdd task block --why "…"`. |
-| `STOPPED: …` about a check that stays red | `sdd next` once more: a fresh agent sees it with fresh eyes. Still red → `sdd task block --why "<what fails>"` and report. |
+| `STOPPED: …`, nothing useful, or the agent died | `sdd next` again: committed work is kept, and a fresh agent sees it with fresh eyes. The same step a second time for the same reason → `sdd task block --why "<what fails>"` and report. |
 | `NOTHING …` from the test author | `sdd step skip tests --why "<its reason>"` |
-| nothing useful, or the agent died | Run `sdd next` again; work that was committed is kept. After the second time for the same step, block the task and report. |
 
 Never do an agent's step yourself in this conversation to save time: its fresh view is what makes the reviews mean something.
 
 ## 4. Open the pull request
-`sdd pr open`, yourself, here. If it refuses, its reasons name the step to repeat. It opens a draft when blocking decisions are open; that is intended.
+`sdd pr open`, yourself, here. It opens a draft when blocking decisions are open; that is intended. If it refuses, it says why; run `sdd next` and go on with 3. That is normal when the main branch has moved on.
 
 ## 5. Report
 Short, in this order:

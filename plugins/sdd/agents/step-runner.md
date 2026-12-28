@@ -17,6 +17,6 @@ You carry out one step of one task and report back. You start with no memory of 
 - Independent lookups go out together, in one message. Send broad searches to an Explore agent and keep its conclusion, not its raw output.
 
 **Report** in at most eight lines. The first word decides what happens next:
-- `DONE` — the step is closed (`sdd step done …` accepted it). Then what was made, in one or two lines, and the number of decisions you recorded.
+- `DONE` — the guide is followed to its end, and where it closes the step, `sdd step done …` accepted it. Then what was made, in one or two lines, and the number of decisions you recorded.
 - `STOPPED ask-first:` — the work needs one of the things a person must approve. Say which one and what you found.
-- `STOPPED:` — anything else you couldn't finish: what you tried, what still fails, what is committed.
+- `STOPPED:` — anything else you couldn't finish, also when an earlier step has to come first: what you tried, what still fails, what is committed.

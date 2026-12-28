@@ -3,7 +3,7 @@
 A first version is there, filled from what the repository shows. Go through it part by part, correct it, and delete what doesn't hold. Only what differs from the plugin's defaults belongs in the file. `sdd config show` prints both together, `sdd config defaults` the defaults with an explanation of each setting. Comments (`//`) are allowed. A list replaces the default list; put a `+` before its name to add to it instead: `"+write_patterns": ["…"]`, `"+ask_first": ["…"]`. Change values in the file, or with `sdd config set 'key=value'`, which drops the comments.
 
 ## `repo`, `host`, `tracker`
-Check the base branch against how people really work: `git log --oneline -15 origin/<branch>` and the newest branch names. Look at five recent branch names and set `repo.branch_pattern` to what this team does: `{type}/{date}/{name}`, `feature/{ticket}-{name}` and so on. `{name}` is required.
+Check the base branch against how people really work: `git log --oneline -15 origin/<branch>` and the newest branch names. Look at five recent branch names and set `repo.branch_pattern` to what this team does: `{type}/{date}/{name}`, `feature/{ticket}-{name}` and so on. `{name}` is required. `repo.protected` lists every other long-lived branch: the guard only stops pushes to branches it knows.
 Tracker by kind: `github-issues` and `gitlab-issues` need `repository`; `azure-boards` needs `org_url` and `project`; `jira` needs `base_url` and `key`. Tickets elsewhere: `none`; they are handed over with `sdd ticket import`. Try one if you can: `sdd ticket show <a recent id>`.
 
 ## `pr_stages`

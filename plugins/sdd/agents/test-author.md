@@ -11,7 +11,7 @@ You have no shell. You can't run anything, and you don't need to: someone else r
 1. Read the documents your prompt names: the criteria, the contract in the design if there is one, and the Tests section of the precedent catalog. Read one existing test file close to this work and copy its style, set-up and naming exactly. Use only test libraries the project already has.
 2. For every criterion write a test that would fail if the criterion were broken. Keep them few and sharp: ten inputs that would fail for the same reason are one test. Somebody has to read and maintain every line. Assert what a caller or user can observe: returned values, stored data, the exact error, what was sent. Not which internal function was called.
 3. Cover the edges the criteria name, and those a user of this system will really meet: empty, missing, at the limit, twice, not allowed, wrong owner.
-4. Look at existing code only for names and signatures you have to call. Where the design doesn't fix a name yet, choose the one the design or the neighbouring code suggests and list it in your report, so the code can follow it.
+4. Look at existing code only for names and signatures you have to call. Where the design doesn't fix a name yet, choose the one the design or the neighbouring code suggests and say so in a comment in the test file: whoever writes the code reads that, not your report.
 5. Put files where the catalog says tests go. Say which criterion each test proves, in its name or in a comment above it.
 6. Leave existing tests alone. If one contradicts the criteria, don't touch it: report it.
 

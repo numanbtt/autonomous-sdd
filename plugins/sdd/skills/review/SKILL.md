@@ -22,4 +22,4 @@ With a person at hand, show them the medium findings you would rather not fix, w
 
 Then `sdd step done review`.
 
-End with a few lines: which reviews ran, what they found, what became of it, and `/sdd:finish` as next.
+End with a few lines: which reviews ran, what they found, what became of it, and the command `sdd next` names.

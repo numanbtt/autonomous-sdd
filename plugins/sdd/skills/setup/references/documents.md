@@ -16,7 +16,7 @@ Then put the parts together in the template's order, remove repetition, settle c
 First, because the others lean on it. Parts that work well: structure, request path and security; data and migrations; each large domain area; background work and other systems; build, deployment, configuration and tests. Fill the commit and the date at the top. Defects are marked where they matter, `[Defect D-AREA-01]`, and listed in the requirements document.
 
 ## 2. Requirements
-What the product does today, in the words of someone who uses it. One part per capability, in the order a user meets them. A good row: "The system refuses a checkout when the cart is empty", its limits, and the line that does it. Not one row per function: one per behaviour somebody would miss. Choose the area codes yourself before you launch the agents (2 to 5 letters) and give each agent its own.
+What the product does today, in the words of someone who uses it. One part per capability, in the order a user meets them. A good row: "The system refuses a checkout when the cart is empty", its limits, and the evidence for it. Not one row per function: one per behaviour somebody would miss. Choose the area codes yourself before you launch the agents (2 to 5 letters) and give each agent its own.
 
 The register of known defects gets everything the agents found, after you opened the cited code and agree. Severity by consequence: *critical* loses data or money or opens access; *high* gives wrong results on a main path; *medium* on a side path; *low* the rest.
 
@@ -28,6 +28,3 @@ Mostly the team's decision. Take what the history shows (branch names, commit su
 
 ## 5. CLAUDE.md
 `sdd init apply` has written the workflow section. If the file had nothing else, add above it, in under sixty lines: what the system is, in three sentences; the commands to build, test one thing, and run it, with what a local run connects to; and the handful of traps that break things silently here ("every query must filter by tenant yourself"), each with a pointer. Only what every session needs. If the file existed, add nothing except a trap that is missing.
-
-## At the end
-`sdd docs check`, and fix what it finds. Then one commit per document.

@@ -38,8 +38,8 @@ With a person at hand, ask: "Was there anything you had to correct?" Then `sdd l
 ## 6. The pull request
 *In a task that runs without a person, stop here: whoever orchestrates opens it.*
 
-`sdd pr open --dry-run` shows the text. Then `sdd pr open`. It merges the base branch if that moved on, checks again, pushes, and opens or updates the pull request. When it refuses, it says which step to repeat.
+`sdd pr open --dry-run` shows the text. Then `sdd pr open`. It merges the base branch if that moved on, checks again, pushes, and opens or updates the pull request. When it refuses, it says why, and `sdd next` names the step.
 
 A later stage: `sdd pr open --stage <name> --confirmed "<who confirmed the stage before, and what they checked>"`. Ask the person for that; it is theirs to say.
 
-End with: the link, whether it is a draft and which decisions wait for a person, and what happens next. A person reviews and merges. After the last merge, from the main checkout: `git worktree remove <folder>`.
+End with: the link, whether it is a draft and which decisions wait for a person, and what happens next. A person reviews and merges. After the last merge, `sdd clean` in the main checkout removes the task's folder.

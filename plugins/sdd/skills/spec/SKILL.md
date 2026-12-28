@@ -27,7 +27,7 @@ Start from `sdd template spec`. Under one page; if it doesn't fit, the task shou
 
 ## Clear up the questions
 Ask what you marked, in one go with AskUserQuestion:
-- At most five, the ones that change the result most: scope first, then data, security and money, then what users see.
+- At most four, the ones that change the result most: scope first, then data, security and money, then what users see.
 - Two to four concrete answers each, your recommendation first with its reason.
 - For the rest, take the answer you would have recommended.
 
@@ -36,4 +36,4 @@ Put every answer in the text where the marker was, and one line in "Clarificatio
 ## Close
 `sdd deltas check`, then show the criteria and the deltas and ask whether that is what they want. Change what they say; count a round with `sdd step redo spec` when they send it back. Then `sdd step done spec`: it refuses a spec with blanks, open questions, or a ticket without a criterion, and otherwise commits the documents.
 
-End with one line: how many criteria, what changes in the requirements, and `/sdd:design` as next.
+End with one line: how many criteria, what changes in the requirements, and the command `sdd next` names.

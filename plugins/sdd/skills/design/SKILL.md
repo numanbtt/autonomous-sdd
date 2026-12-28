@@ -42,4 +42,4 @@ For every function, field, endpoint, table, event or component the change alters
 ## Close
 Show precedent, impact, data and contract, and ask whether to go ahead. Change what they say; count a round with `sdd step redo design` when they send it back. Then `sdd step done design`, which commits the documents.
 
-End with one line: number of tasks, consumers to adapt, whether there is a decision record, and `/sdd:develop` as next.
+End with one line: number of tasks, consumers to adapt, whether there is a decision record, and the command `sdd next` names.

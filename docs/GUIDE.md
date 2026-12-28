@@ -62,7 +62,13 @@ They only help while they are true. `sdd docs check` finds citations that no lon
 
 ## Running without anyone there
 
-`claude -p "/sdd:autopilot #12 --yes" --permission-mode auto`, for a schedule or a pipeline. It asks nothing; tickets that need a person's yes are left alone and reported.
+For a schedule or a pipeline, one ticket per run:
+
+```
+CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p "/sdd:autopilot #12 --yes" --permission-mode auto
+```
+
+The variable matters: without it Claude Code stops waiting for an agent after ten minutes, and the run ends without a pull request and without an error. It asks nothing; tickets that need a person's yes are left alone and reported.
 
 ## When something is stuck
 
@@ -71,8 +77,9 @@ They only help while they are true. `sdd docs check` finds citations that no lon
 | anything about signing in | `sdd doctor` names the problem and the command that fixes it |
 | "the check has not passed" | `sdd check` shows the failing tests |
 | a push is refused | the message says why; `sdd pr open` is the normal way out |
-| tests that were red before you came | `sdd check --baseline` on the untouched code: only new failures count then |
+| tests that were red before you came | `sdd check --baseline` runs the untouched main branch and remembers what fails there: only new failures count then |
 | a batch session failed | `sdd batch status` prints how to take it over |
+| the disk fills up | `sdd clean` removes the folders of merged tasks; nothing unpushed is lost |
 | no idea | `sdd next` in the task's folder says what is missing |
 
-In Claude Code, `!` in front runs a command yourself: `!sdd doctor`.
+`sdd` is available inside Claude Code while the plugin is on, not in an ordinary terminal. Just ask for it: "run sdd doctor".

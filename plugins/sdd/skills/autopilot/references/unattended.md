@@ -22,6 +22,6 @@ Record what the person asking for this could have wanted differently: what users
 
 **Approval becomes a check.** Go through your own result against the list in the text above, fix what doesn't hold, then close the step. `sdd step done` refuses what isn't finished.
 
-**Some things are not yours to decide.** `sdd config get autopilot.ask_first` lists them, `sdd task show` and the Scope notes say which were approved. If the work turns out to need one that wasn't: commit what is finished and builds, and report `STOPPED ask-first: <item>: <what you found>`.
+**Some things are not yours to decide.** `sdd config get autopilot.ask_first` lists them, `sdd task show` ("Approved by a person") and the Scope notes say which were approved. If the work turns out to need one that wasn't: commit what is finished and builds, and report `STOPPED ask-first: <item>: <what you found>`.
 
-**A check that stays red**: fix and run again, at most `sdd config get autopilot.max_fix_attempts` times. Then commit only what builds, as `wip(<scope>): …, check red`, and report `STOPPED: …` with the failing tests. Never change a test to get past it, unless the test contradicts its criterion; then record that as a decision.
+**A check that stays red**: if what fails has nothing to do with your change, `sdd check --baseline` runs the untouched main branch and remembers what fails there too; then only new failures count. Say so in the build notes, and don't repair it. Otherwise fix and run again, at most `sdd config get autopilot.max_fix_attempts` times. Then commit only what builds, as `wip(<scope>): …, check red`, and report `STOPPED: …` with the failing tests. Never change a test to get past it, unless the test contradicts its criterion; then record that as a decision.

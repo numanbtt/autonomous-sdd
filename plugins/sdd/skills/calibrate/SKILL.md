@@ -25,11 +25,11 @@ Each with its evidence (which tasks, how many), the exact change as a diff, and 
 - **A spec or design that keeps coming back** → say what its template lacks.
 - **Precedent**: fold every row of `precedent-added/` into its section of the catalog: same concern → merge; a mistake → into that row's "Don't copy". Then look at each row you touched and drop what no longer resolves (`sdd docs check`). The catalog should not grow except for new concerns: nobody reads a list that only gets longer.
 
-Fewer than three tasks behind a signal is a hunch, not evidence. Say so, and leave it.
+Fewer than three tasks behind a signal is a hunch, not evidence (two are enough for the same finding twice). Say so, and leave it.
 
 With `--dry-run`, stop here.
 
 ## Apply
-Ask with AskUserQuestion which ones to apply (several can be chosen). This changes the rules for everybody, so it is a task of its own: `sdd task new --type chore --size XS --title "Calibrate the process" --why "sdd stats"`, make the changes there, `sdd config check`, delete the folded files, and note each change with its evidence in the task's build notes. Then `/sdd:finish`.
+Ask with AskUserQuestion which ones to apply (several can be chosen). This changes the rules for everybody, so it is a task of its own: `sdd task new --type chore --size XS --title "Calibrate the process" --why "sdd stats"`. Enter its worktree, make the changes, `sdd config check`, delete the folded files, and note each change with its evidence in the build notes. Commit, then `sdd check`, `sdd step done develop` and `/sdd:finish`.
 
 End with: what was applied, what was turned down, and what to watch over the next five tasks.

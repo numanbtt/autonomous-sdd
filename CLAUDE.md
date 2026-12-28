@@ -28,4 +28,4 @@ A marketplace (`.claude-plugin/marketplace.json`) with the plugin `sdd` in `plug
 Same version in `plugins/sdd/.claude-plugin/plugin.json`, `plugins/sdd/lib/sdd/__init__.py` and `CHANGELOG.md`. Installed copies update only when it changes.
 
 ## Trying it for real
-`claude --plugin-dir plugins/sdd` in a throwaway repository with a remote. A headless run: `claude -p "/sdd:autopilot #1 --yes" --plugin-dir … --permission-mode auto`. Changes to the texts are only proven by a run like that.
+`claude --plugin-dir plugins/sdd` in a throwaway repository with a remote. A headless run: `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p "/sdd:autopilot #1 --yes" --plugin-dir … --permission-mode auto`. Changes to the texts are only proven by a run like that.

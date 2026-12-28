@@ -711,6 +711,12 @@ class Private(Walk):
         self.assertNotIn(".sdd", body)
         kept = next((self.tmp / "home" / "private").glob("*")) / ".sdd/docs/prd.md"
         self.assertIn("fixed 2030-01-31", kept.read_text(encoding="utf-8"))
+        self.git("clone", "-q", str(self.tmp / "origin.git"), "second", cwd=self.tmp)       # another machine, with the kept folder copied over
+        out = self.sdd("init", "start", "--private", cwd=self.tmp / "second")
+        self.assertIn("brought back the documents", out)
+        self.sdd("init", "apply", cwd=self.tmp / "second")
+        self.assertIn("fixed 2030-01-31", (self.tmp / "second" / cfg["paths"]["prd"]).read_text(encoding="utf-8"))
+        self.assertEqual(self.git("status", "--porcelain", cwd=self.tmp / "second"), "")
 
 
 if __name__ == "__main__":

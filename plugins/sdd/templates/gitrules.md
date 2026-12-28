@@ -18,7 +18,7 @@ For everyone who commits here, people and agents alike. Setup wrote this from th
 `‹pattern, e.g. {type}/{date}/{short-name}›` with types `feat`, `fix`, `refactor`, `chore`, `docs`, `test`. Example: `‹example›`.
 
 ### 3a. One worktree per task
-Every task gets its own folder under `‹.claude/worktrees›/`, cut from the freshly fetched main branch. Nobody switches branches in the main checkout to work on a task. That way tasks run side by side without disturbing each other. Remove the folder after the last pull request is merged: `git worktree remove <folder>`.
+Every task gets its own folder under `‹.claude/worktrees›/`, cut from the freshly fetched main branch. Nobody switches branches in the main checkout to work on a task. That way tasks run side by side without disturbing each other. `sdd clean` removes the folders of merged tasks.
 
 ## 4. Commits
 Conventional Commits: `type(scope): imperative summary`, at most 72 characters; the body says why.
@@ -27,7 +27,7 @@ Conventional Commits: `type(scope): imperative summary`, at most 72 characters; 
 |---|---|
 | `‹scope›` | ‹folder or module› |
 
-One logical change per commit, and the project builds at every commit. A schema migration gets its own commit. Tickets are linked as `‹#12, AB#12 or KEY-12›`.
+One logical change per commit. The project builds at every commit, with one exception: a task's tests are committed before its code. A schema migration gets its own commit. Tickets are linked as `‹#12, AB#12 or KEY-12›`.
 
 ## 5. Pull requests
 Title: a Conventional Commits subject with the ticket at the end. Small enough to review in about fifteen minutes. Merge method: ‹merge commit, squash or rebase›. A person reviews and merges every pull request.
@@ -46,4 +46,4 @@ Secrets (they belong in ‹where secrets live here›), build output, personal e
 
 **Must not:** approve, vote on, merge, close or auto-complete a pull request; push to a branch from the first table; branch from an environment branch or merge one into a work branch; force-push, amend or rebase pushed commits, delete remote branches, create tags; skip hooks; work on two tasks in one worktree; change pipelines or repository settings unasked; commit secrets.
 
-**Before every commit:** the build and tests pass, the staged diff holds no secrets, build output or unrelated changes, and the branch is the task's own.
+**Before every commit:** the build and tests pass (except for tests committed before their code), the staged diff holds no secrets, build output or unrelated changes, and the branch is the task's own.

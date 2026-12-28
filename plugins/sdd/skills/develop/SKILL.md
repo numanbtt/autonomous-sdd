@@ -19,7 +19,7 @@ If `sdd next` says the current step is `tests`: run `sdd next --agents`, launch 
 - The catalog rows for what you touch, and `CLAUDE.md` files of the folders you work in.
 - `sdd config get commands`.
 
-**See the new tests fail first**, for the right reason: `sdd run test_one "<filter>"` (or `sdd run test`). A test for a bug that already passes doesn't reproduce the bug: find out why before you change anything. For a refactor it is the other way round: the tests must pass now and still pass at the end.
+**See the new tests fail first**, for the right reason: `sdd run test_one "<filter>"` (or `sdd run test`); it installs what a fresh folder lacks. A test for a bug that already passes doesn't reproduce the bug: find out why before you change anything. For a refactor it is the other way round: the tests must pass now and still pass at the end.
 
 ## 3. Build, one task at a time
 1. Write the least code that does it, in the style of the code around it. Follow the precedent named in the design even if you would choose differently. No abstractions for later, no unrelated clean-up, no left-over TODOs, no commented-out code. The plain solution that meets the criteria is the right one: an exotic case nobody asked about is a line in the build notes at most, never more code.

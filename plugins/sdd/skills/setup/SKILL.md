@@ -12,7 +12,7 @@ When you are done, the repository holds everything the process needs to work wel
 
 - `--auto`: ask nothing. Take what the repository shows, or your recommendation, and list the assumptions at the end.
 - `--private`: nothing of this process enters the repository. For customers who want to see product code only.
-- `quick` covers the main parts, `standard` (default) every part, `full` goes to the last detail. A large codebase takes long; say so before starting.
+- `quick`, `standard` (default) or `full`: how long and detailed the documents get. Expect about ten minutes for a small codebase and an hour or more for a large one; say so before starting.
 
 If any document already exists under another name, use it: put its path in `paths`.
 

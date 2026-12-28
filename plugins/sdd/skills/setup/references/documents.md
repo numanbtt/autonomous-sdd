@@ -4,10 +4,10 @@ Every later task trusts these pages, so each statement about behaviour carries i
 
 Write only what `sdd docs missing` lists. Paths: `sdd config get paths`. Templates: `sdd template architecture | prd | precedent | gitrules`. Keep their section numbers.
 
-**How much**: *quick*: one agent per document, main parts only. *standard*: one agent per area. *full*: smaller areas, and a second pass that looks only for what the first one missed. Under about 5,000 lines of code, one agent per document is enough whatever was asked.
+**How much.** The architecture and the requirements document each get about one line per 60 lines of code in *quick*, one per 25 in *standard* (150 at least, 1,500 at most), and as many as it takes in *full*, which also gets a second pass that looks only for what the first one missed. The team has to read this before they trust it, so the most important things win. Under about 5,000 lines of code, one agent per document is enough whatever was asked; above that, one per area.
 
 **Writing in parts.** Split a document into areas from `areas` and `largest_files` in `sdd detect`: 3 to 8 parts of similar weight that follow the product, not the folder tree. Launch one `sdd:doc-writer` per part, all in one message:
-> Document: <name>. Your part: <sections, or the capability and its folders>. Write only `.sdd/tmp/<document>-<nn>.md`. Start from these sections of the template: <paste them>. Read first: <documents that exist already>. Depth: <quick | standard | full>.
+> Document: <name>. Your part: <sections, or the capability and its folders>. Write only `.sdd/tmp/<document>-<nn>.md`. Start from these sections of the template: <paste them>. Read first: <documents that exist already>. Length: about <n> lines<, or "as long as it takes">.
 > <For the requirements: your ids start with FR-<AREA>-, number them from 001.>
 
 Then put the parts together in the template's order, remove repetition, settle contradictions by opening the code, and delete the parts. What the agents reported as defects goes into the register, once each.

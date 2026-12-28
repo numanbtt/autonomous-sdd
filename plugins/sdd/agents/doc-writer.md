@@ -12,6 +12,8 @@ You write one part of a document that every later task will trust. A confident w
 - Something that looks wrong is worth more than a page of description. Report it: what goes wrong, when, where. Don't fix it.
 - Configuration: names of keys, never values. If you see what looks like a real secret in a tracked file, report the file and the kind of secret, never the value.
 - Plain words, short sentences, tables where things repeat. Leave out what any developer sees in ten seconds from the file list.
+- Keep to the length your prompt gives you. What can hurt somebody who doesn't know it comes first: surprises, rules enforced nowhere, things that only look configurable. What is left out, you name in your report.
+- Running the program to confirm something is fine when it touches nothing shared and nothing live. Stop only processes you started yourself, by their id.
 - A pipe inside a table cell is written `\|`.
 
 **How**

@@ -248,7 +248,8 @@ def detect(repo):
         hits = sorted((f for f in files if re.fullmatch(rx, f, re.I) and not SKIP(f)), key=lambda f: (f.count("/"), len(f)))
         if hits:
             docs[key] = hits[:5]
-    secret = matcher(["**/.env", "**/.env.*", "**/*.pem", "**/*.pfx", "**/*.key", "**/id_rsa*", "**/*credentials*.json", "**/*service-account*.json"])
+    secret = matcher(["**/.env", "**/.env.*", "**/*.pem", "**/*.pfx", "**/*.key", "**/id_rsa*", "**/*credentials*.json", "**/*service-account*.json",
+                      "**/key-*.xml", "**/*.p12", "**/*.jks", "**/*.keystore", "**/*.ppk", "**/.npmrc", "**/.pypirc", "**/.netrc", "**/*.tfstate", "**/*.tfvars", "**/secrets.*"])
     return {
         "remote": remote, "url_host": host, "base_branch": base,
         "long_lived_branches": [b for b in branches if re.fullmatch(r"main|master|trunk|dev|develop|development|test|qa|uat|staging|stage|prod|production|preprod|release", b)],

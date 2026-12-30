@@ -360,7 +360,8 @@ def verify(repo, t, step):
         require(applied or not open_deltas, "the requirement deltas are not applied", "run: sdd deltas apply")
         unproven = [a["id"] for a in criteria(repo, t) if a["id"] not in t["ac"]]
         require(not unproven, f"nothing recorded for {natural(unproven)}", "sdd ac prove AC1 --by <test file: name>, or sdd ac open AC1 --why <what a person must check>")
-        filled(d / "pr.md")
+        from . import pr
+        pr.parts(repo, t)              # a person can read it
         require((repo.top / ".sdd" / "learnings").is_dir() and any((repo.top / ".sdd" / "learnings").glob(f"*-{t['name']}.json")), "no learnings entry", "run: sdd learn --note \"...\"")
 
 
@@ -474,10 +475,16 @@ def cmd_decide(a):
         d["resolved"], d["settled"] = True, a.decision or "kept as it was"
         say(f"decision {a.resolve} resolved")
     else:
-        for field in ("question", "decision"):
-            require(getattr(a, field), f"--{field} is required")
+        for field, most in (("question", 200), ("decision", 320)):
+            text = getattr(a, field)
+            require(text, f"--{field} is required")
+            require(len(text) <= most, f"--{field} has {len(text)} characters; {most} is the most a person takes in at a glance", "put the background into --basis or the spec")
         step = a.step or next((s for s in t["order"] if t["steps"][s] == "todo"), "finish")
         block = a.blocking or a.confidence == "low" or not a.basis
+        if block:
+            from .pr import IDS
+            found = sorted(set(IDS.findall(a.question + " " + a.decision)))
+            require(not found, f"a person has to answer this without opening a file, and it speaks of {', '.join(found)}", "say it in words; ids and files belong in --basis and --if-wrong")
         old = next((d for d in t["decisions"] if d["id"] == a.replaces), None)
         require(old or not a.replaces, f"no decision number {a.replaces}")
         block = block or bool(old and old["blocking"] and not old.get("resolved"))        # what a person had to confirm still needs one

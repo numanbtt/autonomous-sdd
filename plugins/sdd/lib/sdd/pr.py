@@ -46,18 +46,51 @@ def ready_problems(repo, t):
 
 # ------------------------------------------------------------------ text
 
+SEEN = ("in short", "what i need from you", "try it", "what behaves differently", "look closely at", "after merging")
+IDS = re.compile(r"\b(?:AC\d+|N?FR-[A-Z]+(?:-\+?\d+)?|D-[A-Z]+-\d+)\b|\b(?:spec|design|task)\.md\b")       # words only this process knows
+
+
+def words(text):
+    return len(re.findall(r"[^\s|*#>`-][^\s|]*", re.sub(r"\|[-:| ]+\|", " ", text)))
+
+
+def unreadable(own):
+    """What would make a person give up on this text: one line for each problem."""
+    out, short = [], own.get("in short", "")
+    for key, ask in (("in short", "what is different now, and for whom?"), ("what i need from you", "what kind of look does this need?"), ("try it", "how can somebody see it work?")):
+        if not own.get(key):
+            out.append(f"\"{key.capitalize()}\" is missing: {ask}")
+    if words(short) > 70:
+        out.append(f"\"In short\" has {words(short)} words; 70 is the most somebody reads before deciding whether to go on")
+    if re.match(r"(?i)\W*(?:this (?:pr|pull request|merge request|change|commit|branch|task)|adds?|implements?|introduces?|updates?|refactors?|fixes)\b", short):
+        out.append("\"In short\" starts with the code. Start with the people: who can do what now, or what no longer goes wrong for them")
+    for key in SEEN[:3]:
+        found = sorted(set(IDS.findall(own.get(key, ""))))
+        if found:
+            out.append(f"\"{key.capitalize()}\" speaks of {', '.join(found[:4])}, which means nothing to somebody who hasn't read the spec. Say it in words")
+    if len(re.findall(r"^\s*[-*] ", own.get("look closely at", ""), re.M)) > 4:
+        out.append("\"Look closely at\" names more than four places, so none of them stands out")
+    total = sum(words(own.get(k, "")) for k in SEEN)
+    if total > 300:
+        out.append(f"together these parts have {total} words; 300 is the most. Cut what nobody would miss")
+    return out
+
+
 def parts(repo, t):
-    """(title, {section: text}) from the task's pr.md."""
-    text = task.filled(task.folder(repo, t["name"]) / "pr.md")
+    """(title, {section: text}) from the task's pr.md, once a person can read it."""
+    text = re.sub(r"<!--.*?-->", "", task.filled(task.folder(repo, t["name"]) / "pr.md"), flags=re.S)
     m = re.search(r"^title:\s*(.+)$", text, re.M)
     title = m.group(1).strip() if m else ""
     c = repo.cfg["commits"]
     task.require(title and re.search(c["title_pattern"], title), f"pr.md: the title {title!r} isn't written the way this project does it", f"for example: title: {c['title_example']}")
-    task.require(len(title) <= 100, "pr.md: the title is longer than 100 characters")
-    return title, {k.strip().lower(): v.strip() for k, v in re.findall(r"^## ([^\n]+)\n(.*?)(?=^## |\Z)", text, re.M | re.S)}
+    task.require(len(title) <= 90, f"pr.md: the title has {len(title)} characters; 90 is the most")
+    own = {k.strip().lower(): v.strip() for k, v in re.findall(r"^## ([^\n]+)\n(.*?)(?=^## |\Z)", text, re.M | re.S)}
+    bad = unreadable(own)
+    task.require(not bad, "pr.md isn't ready for a reader:\n" + "\n".join("  - " + b for b in bad), "sdd guide pr-description says how, with examples")
+    return title, own
 
 
-OURS = ("<!-- sdd:text (kept up to date by sdd; write above or below it) -->", "<!-- sdd:text-end -->")
+OURS = ("<!-- generated text, kept up to date: write above or below it -->", "<!-- end of generated text -->")
 RULES = {".sdd/config.json": "the rules of the process", ".sdd/baseline.json": "the list of failures that are accepted", ".mcp.json": "the tools an agent may use",
          ".claude/settings.json": "what an agent may do without asking", ".worktreeinclude": "files copied into each task's folder"}
 
@@ -113,97 +146,124 @@ def table(head, rows):
     return "\n".join(["| " + " | ".join(head) + " |", "|" + "---|" * len(head)] + ["| " + " | ".join(task.cell(c) for c in r) + " |" for r in rows])
 
 
+LOOKS = {"code": "correctness", "regression": "lost behaviour", "security": "security"}
+AREAS = {"auth": "sign-in and permissions", "money": "money", "pii": "personal data", "data": "stored data", "integration": "other systems", "infra": "deployment and settings"}
+COUNT = {1: "One", 2: "Two", 3: "Three"}
+
+
+def many(n, one, more=""):
+    return f"{n} {one if n == 1 else more or one + 's'}"
+
+
+def confidence(repo, t, last):
+    """How sure somebody can be, as a few honest lines. What is missing stands there as plainly as what is there."""
+    out, known = [], (check.is_green(repo) or {}).get("known_failures") or []
+    out.append("The full check passes" + (f", apart from {many(len(known), 'failure')} that `{repo.cfg['repo']['base_branch']}` has too" if known else "") + ".")
+    if t["steps"]["tests"] == "skipped" and t["notes"].get("tests"):
+        out.append(f"**There are no new tests:** {t['notes']['tests'].rstrip('.')}.")
+    kinds = [k for k in LOOKS if any(r["kind"] == k for r in t["review_log"])]
+    real = [f for f in t["findings"] if f["severity"] != "low"]
+    if kinds:
+        ends = {state: sum(f["state"] == state for f in real) for state in ("fixed", "rejected", "deferred")}
+        became = natural([f"{n} {'left for later' if k == 'deferred' else k}" for k, n in ends.items() if n])
+        out.append(f"{COUNT[len(kinds)]} independent review{'s' if len(kinds) > 1 else ''} ({natural([LOOKS[k] for k in kinds])}) found " + (f"{many(len(real), 'problem')}: {became}." if real else "nothing that had to change."))
+    else:
+        out.append("Nobody has reviewed this yet: a change this small comes straight to you.")
+    if t.get("override") == "lite":
+        out.append("**The shortest route was chosen by hand**, so there was no plan and only the reviews that sensitive code demands.")
+    if any(e["kind"] == "test" for r in t["review_log"] if r["kind"] != "followup" for e in r["ledger"]):
+        out.append("**Existing tests were changed**; the details say which and why.")
+    late, n = review.uncovered(repo, t) if t["review_log"] else ([], 0)
+    if late:
+        out.append(f"**{many(n, 'line')} changed after the last review**, in {', '.join(f'`{p}`' for p in late[:4])}.")
+    unsure = risk.scan(repo, repo.merge_base(), "HEAD")[2]
+    if unsure:
+        out.append("**The scan for sensitive code couldn't decide:** " + "; ".join(u.strip() for u in unsure[:3]))
+    if t["approved"]:
+        out.append("Approved by a person beforehand: " + "; ".join(t["approved"]))
+    out += [f"{e['what'][0].upper()}{e['what'][1:]}" for e in t["log"] if e["step"].startswith("stage ") and last]
+    return "\n".join("- " + x for x in out)
+
+
+def requests(repo, t, own):
+    """What the reader has to do: the kind of look, then the questions, then what no test can check."""
+    out = [own["what i need from you"]]
+    rules = rule_changes(repo, repo.merge_base())
+    if rules:
+        out.append("**This changes the rules it was checked by. Please look at that first:**\n" + "\n".join("- " + r for r in rules))
+    waiting = task.blocking(t)
+    if waiting:
+        how = "" if repo.cfg["docs_mode"] == "private" else f", or with `/sdd:resume {t['name']}`"
+        rows = [f"{i}. **{d['question']}** For now: {d['decision'][0].lower() + d['decision'][1:] if d['decision'][1:2].islower() else d['decision']}" for i, d in enumerate(waiting, 1)]
+        out.append(f"**Please decide before this is merged** (here{how}):\n" + "\n".join(rows))
+    by_hand = [t["ac"][a["id"]]["note"] for a in task.criteria(repo, t) if t["ac"].get(a["id"], {}).get("status") == "for a person"]
+    if t.get("verify_app") and not t["notes"].get("smoke"):
+        by_hand.append("Go through the main steps in the running application: nobody has done that yet.")
+    if by_hand:
+        out.append("**Please check by hand, no test can:**\n" + "\n".join("- [ ] " + x for x in by_hand))
+    return "\n\n".join(out)
+
+
+def details(repo, t, stage):
+    """[(summary, text)] for whoever wants to know more. Nobody has to read this."""
+    out, acs = [], task.criteria(repo, t)
+    if acs:
+        rows = [(a["id"], a["text"], ("" if t["ac"].get(a["id"], {}).get("status") == "proven" else "by hand: ") + t["ac"].get(a["id"], {}).get("note", "nothing recorded")) for a in acs]
+        proven = sum(t["ac"].get(a["id"], {}).get("status") == "proven" for a in acs)
+        out.append((f"What was asked for, and what proves it: {proven} of {len(acs)} by a test", table(("", "Criterion", "Proof"), rows)))
+    small = [d for d in task.open_decisions(t) if not d["blocking"]]
+    if small:
+        out.append((f"{many(len(small), 'smaller decision')} made along the way", table(("Question", "Decided", "Based on", "If wrong, change"), [(d["question"], d["decision"], d["basis"], d["if_wrong"] or "–") for d in small])))
+    settled = [d for d in t["decisions"] if d.get("resolved")]
+    if settled:
+        out.append((f"{many(len(settled), 'question')} a person has settled", "\n".join(f"- {d['question']} → {d['decision']} ({d.get('settled') or 'kept as it was'})" for d in settled)))
+    entries = [e for r in t["review_log"] if r["kind"] != "followup" for e in r["ledger"] if e["verdict"] == "intended" or e["kind"] == "test"]
+    if entries:
+        rows = [f"- `{e['file']}`{' `' + e['function'] + '()`' if e['function'] else ''}: {e['note']}" for e in entries]
+        out.append(("Existing code and tests that work differently now", "\n".join(dict.fromkeys(rows))))
+    lines = [f"- Check: `{config.command(repo.cfg, 'check')}`"]
+    for r in t["review_log"]:
+        n = {k: v for k, v in r["counts"].items() if v}
+        lines.append(f"- {r['kind'].capitalize()} review: " + (", ".join(f"{v} {k}" for k, v in n.items()) if n else "nothing found"))
+    lines += [f"- {f['title']} (`{f['file']}`) → {f['state']}{': ' + f['note'] if f.get('note') else ''}" for f in t["findings"] if f["severity"] != "low"]
+    known = (check.is_green(repo) or {}).get("known_failures") or []
+    lines += [f"- Fails on `{repo.cfg['repo']['base_branch']}` too: {', '.join(known[:8])}"] if known else []
+    out.append(("Checks and reviews", "\n".join(lines)))
+    earlier = [f"- {p['target']}: {p['url']}" for p in t["prs"] if p["target"] != stage["target"]]
+    if earlier and stage is not repo.cfg["pr_stages"][0]:
+        out.append(("Earlier stages", "\n".join(earlier)))
+    return out
+
+
 def compose(repo, t, stage, host, room=0):
-    """The title and description, shortened from the end when the host limits their length (`room`: what people wrote)."""
+    """The title and the description, in the order a reviewer asks: what is different, what do you want from me, how do I
+    try it, where can it go wrong, how sure are we. The rest is folded away, or left out where the host allows little text
+    (`room`: what people wrote around it)."""
     limit = host.limit - len(wrap("")) - room
     title, own = parts(repo, t)
     last = stage is repo.cfg["pr_stages"][-1]
     delivered = [k for k in t["tickets"] if not k.get("dropped")]
     keys = ", ".join(k["key"] for k in delivered)
     title = stage["title_prefix"] + title + (f" ({keys})" if keys and repo.cfg["commits"].get("ticket_in_title", True) and keys not in title else "")
-    blocks = []                                              # (priority to keep, heading, text)
-
-    open_ = task.open_decisions(t)
-    if open_:
-        open_.sort(key=lambda d: not d["blocking"])
-        rows = [(d["id"], ("**Blocking.** " if d["blocking"] else "") + d["question"], d["decision"], d["basis"], d["if_wrong"] or "–") for d in open_]
-        blocks.append((1, "Decisions that need your eyes", "Made without a person while building this.\n\n" + table(("#", "Question", "What was decided", "Based on", "If wrong, change"), rows)))
-    rules = rule_changes(repo, repo.merge_base())
-    if rules:
-        blocks.append((1, "This changes the rules it was checked by", "Please look at these first.\n\n" + "\n".join("- " + r for r in rules)))
-    settled = [d for d in t["decisions"] if d.get("resolved")]
-    if settled:
-        blocks.append((3, "Settled by a person", "\n".join(f"- {d['question']} → {d['decision']} ({d.get('settled') or 'kept as it was'})" for d in settled)))
-    blocks.append((1, "What", own.get("what", "")))
-    why = own.get("why", "")
-    if delivered:
-        why += ("\n\n" if why else "") + "\n".join(f"{host.reference(k, last)}" + (f": {code(k['title'])}" if k.get("title") else "") for k in delivered)
-    blocks.append((1, "Why", why))
-    dropped = [k for k in t["tickets"] if k.get("dropped")]
-    if dropped:
-        blocks.append((1, "Not in this pull request", "\n".join(f"- {k['key']}: {k['dropped']}" for k in dropped)))
-    changed = [e for r in t["review_log"] if r["kind"] != "followup" for e in r["ledger"] if e["verdict"] == "intended" and e["kind"] != "test"]
-    if changed:
-        rows = [f"- `{e['file']}`{' `' + e['function'] + '()`' if e['function'] else ''}: {e['note']}" for e in changed]
-        blocks.append((2, "Existing behaviour that changes", "\n".join(dict.fromkeys(rows))))
-    weaker = [e for r in t["review_log"] if r["kind"] != "followup" for e in r["ledger"] if e["kind"] == "test"]
-    if weaker:
-        rows = [f"- `{e['file']}`{' `' + e['function'] + '()`' if e['function'] else ''}: {e['note']}" for e in weaker]
-        blocks.append((2, "Existing tests that changed", "\n".join(dict.fromkeys(rows))))
-    acs = task.criteria(repo, t)
-    if acs:
-        rows = []
-        for a in acs:
-            r = t["ac"].get(a["id"], {})
-            rows.append((("✅ " if r.get("status") == "proven" else "☐ ") + a["id"], a["text"], r.get("note", "nothing recorded")))
-        blocks.append((2, "Acceptance criteria", table(("", "Criterion", "Proof, or what a person must check"), rows)))
-    stamp = check.is_green(repo) or {}
-    known = stamp.get("known_failures") or []
-    lines = []
-    if t["approved"]:
-        lines.append("- Approved by a person beforehand: " + "; ".join(t["approved"]))
-    if t["steps"]["tests"] == "skipped" and t["notes"].get("tests"):
-        lines.append(f"- **No tests were written:** {t['notes']['tests']}")
-    if t.get("override") == "lite":
-        lines.append("- **The shortest route was chosen by hand** (`--lite`): no plan, and only the reviews that risk demands.")
-    for e in t["log"]:
-        if e["step"].startswith("stage ") and last:
-            lines.append(f"- {e['what'][0].upper()}{e['what'][1:]}")
-    _, _, unsure = risk.scan(repo, repo.merge_base(), "HEAD")
-    if unsure:
-        lines.append("- The risk scan couldn't decide: " + "; ".join(u.strip() for u in unsure[:5]))
-    seen = t["review_log"][-1] if t["review_log"] else None
-    late, n = review.uncovered(repo, t) if seen else ([], 0)
-    if late:
-        lines.append(f"- {n} line(s) changed after the last review: {', '.join(late[:5])}")
-    lines += [f"- Check: `{config.command(repo.cfg, 'check')}` passed" + (f", apart from {len(known)} failure(s) that already exist on `{repo.cfg['repo']['base_branch']}`: {', '.join(known[:5])}" if known else "")]
-    for r in t["review_log"]:
-        n = {k: v for k, v in r["counts"].items() if v}
-        lines.append(f"- {r['kind'].capitalize()} review: " + (", ".join(f"{v} {k}" for k, v in n.items()) + " found" if n else "nothing found"))
-    outcomes = [f for f in t["findings"] if f["severity"] != "low"]
-    if outcomes:
-        lines.append("- Findings: " + "; ".join(f"{f['title']} → {f['state']}" for f in outcomes[:8]))
-    if t.get("verify_app"):
-        lines.append("- " + (f"Smoke test passed: {t['notes']['smoke']}" if t["notes"].get("smoke") else "**The running app was not exercised by the agent.** Please try the main flow before merging."))
     m = size(repo)
-    lines.append(f"- Size: {m['files']} file{'' if m['files'] == 1 else 's'}, {m['lines']} product lines, {m['tests']} test lines" + (f"; risk: {', '.join(t['risk'])}" if t["risk"] else ""))
-    blocks.append((2, "How it was checked", (own.get("how it was checked", "") + "\n" + "\n".join(lines)).strip()))
-    if own.get("worth a closer look"):
-        blocks.append((3, "Worth a closer look", own["worth a closer look"]))
-    if t["prs"] and stage is not repo.cfg["pr_stages"][0]:
-        blocks.append((2, "Earlier stages", "\n".join(f"- {p['target']}: {p['url']}" for p in t["prs"] if p["target"] != stage["target"])))
-    foot = f"Task notes: `{repo.cfg['paths']['features']}/{t['name']}/` on this branch." if repo.cfg["docs_mode"] == "shared" else ""
-    extra = own.get("footer", "") or repo.cfg["commits"].get("pr_footer", "")
-    foot = "\n\n".join(x for x in (foot, extra) if x)
-
-    def text(keep):
-        return "\n\n".join([f"## {h}\n{b}" for p, h, b in blocks if b.strip() and p <= keep] + ([foot] if foot else []))
-    body = text(3)
-    for keep in (2, 1):
-        if len(body) > limit:
-            body = text(keep)
+    facts = [host.reference(k, last) for k in delivered] + [f"{many(m['lines'], 'line')} of code in {many(m['files'], 'file')}" + (f", {many(m['tests'], 'line')} of tests" if m["tests"] else "")]
+    facts += ["touches " + natural([AREAS[f] for f in t["risk"]])] if t["risk"] else []
+    top = own["in short"] + "\n\n" + " · ".join(facts)
+    dropped = [f"- {k['key']} is not in here: {k['dropped']}" for k in t["tickets"] if k.get("dropped")]
+    seen = [top + ("\n\n" + "\n".join(dropped) if dropped else ""), "## What I need from you\n" + requests(repo, t, own)]
+    seen += [f"## {key[0].upper()}{key[1:]}\n{own[key]}" for key in SEEN[2:] if own.get(key)]
+    seen.append("## How sure are we\n" + confidence(repo, t, last))
+    where = f"Everything about this change: `{repo.cfg['paths']['features']}/{t['name']}/` on this branch." if repo.cfg["docs_mode"] == "shared" else ""
+    foot = "\n\n".join(x for x in (where, own.get("footer", "") or repo.cfg["commits"].get("pr_footer", "")) if x)
+    more = details(repo, t, stage)
+    fold = (lambda h, b: f"<details>\n<summary>{h}</summary>\n\n{b}\n\n</details>") if host.folds else (lambda h, b: f"### {h}\n{b}")
+    while True:                             # details go first when space is short; what a person needs stays
+        body = "\n\n".join(seen + [fold(h, b) for h, b in more] + ([foot] if foot else []))
+        if len(body) <= limit or not more:
+            break
+        more.pop()
     if len(body) > limit:
-        body = body[:max(200, limit - 60)].rsplit("\n", 1)[0] + "\n\n(Shortened. The full text is in the task notes.)"
+        body = body[:max(200, limit - 60)].rsplit("\n", 1)[0] + "\n\n(Shortened: this host allows little text.)"
     return title, body
 
 

@@ -345,7 +345,7 @@ def cmd_review(a):
                 raise SddError(f"{fid} can't be fixed: nothing has changed since it was reported", RULE, "fix it and commit, or reject it with the evidence that it is wrong")
             f["state"], f["note"], f["looked"] = a.outcome, (a.note or "").strip(), len(t["review_log"])
             if serious and a.outcome == "rejected":
-                task.add_decision(t, "review", f"Reviewer reported ({f['severity']}): {f['title']} at {f['file']}:{f['line']}. Is it wrong?", f"Rejected: {f['note']}", "review", "medium", True, f"{f['file']}: {f['fix']}")
+                task.add_decision(t, "review", f"A reviewer sees a serious problem: {f['title']} (`{f['file']}`). I think that is wrong. Do you agree?", f"It stays as it is: {f['note']}", "review", "medium", True, f"{f['file']}: {f['fix']}")
         task.save(repo, t)
         say(f"{natural(a.ids)}: {a.outcome}")
         return 0

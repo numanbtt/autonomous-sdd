@@ -1,6 +1,7 @@
 """One test for each problem found by the independent reviews before the first release, so none of them comes back."""
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -8,7 +9,7 @@ import time
 import unittest
 
 from tests.helpers import PLUGIN, Lab, config
-from tests.test_task import FIX, Walk
+from tests.test_task import FIX, PR_MD, Walk
 from sdd import check, core, init, risk
 from sdd import config as settings
 
@@ -262,9 +263,9 @@ class PullRequests(Walk):
         self.s("pr", "open")                                                    # still blocked: the warning in the title stays
         pr = self.server()["prs"][0]
         self.assertTrue(pr["title"].startswith("[do not merge yet] fix(orders)"))
-        self.assertTrue(pr["body"].startswith("Tested on staging by Dana.\n\n<!-- sdd:text"))
+        self.assertTrue(pr["body"].startswith("Tested on staging by Dana.\n\n<!-- generated text"))
         self.assertTrue(pr["body"].endswith("\n\nSee also the mail."))
-        self.assertEqual(pr["body"].count("## What"), 1)
+        self.assertEqual(pr["body"].count("## Try it"), 1)
         s = self.server()
         s["prs"][0]["title"] = "HOLD: wait for the release"
         self.server(**s)
@@ -280,12 +281,59 @@ class PullRequests(Walk):
         self.answer("security")
         self.answer("regression") if "regression" in self.state()["reviews"] else None
         self.s("step", "done", "review")
-        self.files({self.dir + "/pr.md": "title: fix(orders): refuse\n\n## What\nX.\n\n## Why\nY.\n\n## Worth a closer look\nZ.\n"}, root=self.wt)
+        self.files({self.dir + "/pr.md": PR_MD}, root=self.wt)
         self.s("learn", "--note", "x")
         self.s("step", "done", "finish")
         out = self.s("pr", "open", "--dry-run")
         self.assertIn("shortest route was chosen by hand", out)
         self.assertIn("Approved by a person beforehand: money: refuse empty orders", out)
+
+
+class ForPeople(Walk):
+    """A pull request is read by somebody with ten minutes who wasn't there."""
+
+    def test_the_text_is_short_and_starts_with_what_changes(self):
+        self.start("--risk", "money")
+        self.criteria("- [ ] AC1 — Given an empty order, when it is checked out, then it is refused and nothing is recorded\n" + "".join(f"- [ ] AC{n} — Given case {n}, when something happens, then the result can be seen\n" for n in range(2, 13)))
+        self.write_tests()
+        self.build()
+        self.s("step", "done", "develop")
+        self.reviews()
+        for n in range(8):
+            self.s("decide", "--question", f"Small question {n}?", "--decision", "This way, because the neighbouring code does it like that too.", "--basis", "precedent § 2", "--confidence", "high")
+        self.s("decide", "--question", "May staff check out an empty order?", "--decision", "No, nobody may")
+        self.s("ac", "prove", *[f"AC{n}" for n in range(1, 12)], "--by", "tests/test_orders.py: test_empty_order_is_refused")
+        self.s("ac", "open", "AC12", "--why", "Print an order and see whether the empty line is gone.")
+        self.s("deltas", "apply")
+        self.files({self.dir + "/pr.md": PR_MD}, root=self.wt)
+        self.s("learn", "--note", "x")
+        self.s("step", "done", "finish")
+        self.s("pr", "open")
+        body = self.server()["prs"][0]["body"]
+        visible = re.sub(r"<details>.*?</details>|<!--.*?-->", "", body, flags=re.S)
+        self.assertLess(len(visible.split()), 230, visible)
+        self.assertNotRegex(visible, r"\bAC\d|FR-|D-ORD")
+        order = [visible.index(x) for x in ("An empty order can't", "## What I need from you", "Please decide before this is merged", "- [ ] Print an order", "## Try it", "## Look closely at", "## How sure are we", "Everything about")]
+        self.assertEqual(order, sorted(order))
+        for hidden in ("Small question 3?", "Given case 7", "Security review"):
+            self.assertIn(hidden, body)
+            self.assertNotIn(hidden, visible)
+
+    def test_a_text_nobody_would_read_is_refused(self):
+        self.whole()
+        for old, new, why in (("An empty order can't", "This PR implements that an empty order can't", "starts with the code"), ("confused accounting.", "confused accounting (AC1, FR-ORD-002).", "speaks of AC1, FR-ORD-002"),
+                              ("confused accounting.", "confused accounting. " + "And so on. " * 30, "70 is the most"), ("## Try it", "## Something else", "\"Try it\" is missing"),
+                              ("passes the new check.", "passes the new check.\n- a\n- b\n- c\n- d", "more than four places")):
+            self.files({self.dir + "/pr.md": PR_MD.replace(old, new)}, root=self.wt)
+            self.assertIn(why, self.s("pr", "open", "--dry-run", code=1))
+        self.files({self.dir + "/pr.md": PR_MD}, root=self.wt)
+        self.s("pr", "open", "--dry-run")
+
+    def test_a_question_can_be_answered_without_opening_a_file(self):
+        self.start()
+        self.assertIn("speaks of AC8, spec.md", self.s("decide", "--question", "Should AC8 in spec.md hold for admins?", "--decision", "Yes", code=1))
+        self.assertIn("200 is the most", self.s("decide", "--question", "Is it? " * 40, "--decision", "Yes", code=1))
+        self.s("decide", "--question", "May an admin cancel a customer's order?", "--decision", "Yes, as with paying", "--if-wrong", "spec.md AC8")
 
     def test_a_rule_changed_at_the_last_moment_is_noticed(self):
         self.whole()

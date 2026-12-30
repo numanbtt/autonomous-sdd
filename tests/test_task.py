@@ -20,12 +20,25 @@ class Checkout(unittest.TestCase):
         self.assertNotIn(("checkout", "e"), orders.AUDIT)
 '''
 FIX = ('    total = order_total(order_id)\n', '    if not ORDERS[order_id]:\n        raise ValueError("the order is empty")\n    total = order_total(order_id)\n')
-PR_MD = "title: fix(orders): refuse to check out an empty order\n\n## What\nAn empty order can't be checked out any more.\n\n## Why\nIt charged nothing and confused accounting (D-ORD-01).\n\n## Worth a closer look\nThe early exit in checkout().\n"
+PR_MD = """title: fix(orders): refuse to check out an empty order
+
+## In short
+An empty order can't be checked out any more. Until now it charged nothing and confused accounting.
+
+## What I need from you
+A close look at one early exit; the rest is small.
+
+## Try it
+1. Check out an order without items → it is refused, and nothing is recorded.
+
+## Look closely at
+- `checkout` in `shop/orders.py`: every way into it now passes the new check.
+"""
 
 
 class Walk(Lab):
     """Helpers that take a task to a certain point."""
-    ticket = "#7"
+    ticket, pr_text = "#7", PR_MD
 
     def start(self, *args, **kw):
         self.wt = self.new_task("--ticket", self.ticket, "--mode", "autopilot", *args, **kw)
@@ -74,7 +87,7 @@ class Walk(Lab):
     def finish(self):
         self.s("ac", "prove", "AC1", "--by", "tests/test_orders.py: test_empty_order_is_refused")
         self.s("deltas", "apply")
-        self.files({self.dir + "/pr.md": PR_MD}, root=self.wt)
+        self.files({self.dir + "/pr.md": self.pr_text}, root=self.wt)
         self.s("learn", "--note", "smooth")
         self.s("step", "done", "finish")
 
@@ -119,8 +132,10 @@ class Life(Walk):
         self.assertIn("https://github.com/acme/shop/pull/1", out)
         pr = self.server()["prs"][0]
         self.assertEqual((pr["title"], pr["draft"], pr["base"]), ("fix(orders): refuse to check out an empty order (#7)", False, "main"))
-        for part in ("Closes #7: Ticket 7", "✅ AC1", "Regression review: nothing found", "risk: money", "`shop/orders.py` `checkout()`"):
+        for part in ("Closes #7 · 2 lines of code in 1 file, 8 lines of tests · touches money", "what proves it: 1 of 1 by a test", "Regression review: nothing found", "`shop/orders.py` `checkout()`",
+                     "Three independent reviews (correctness, lost behaviour and security) found nothing that had to change."):
             self.assertIn(part, pr["body"])
+        self.assertTrue(pr["body"].split("\n")[1].startswith("An empty order can't be checked out any more."))        # the first thing anybody reads
         self.assertEqual(self.git("status", "--porcelain", cwd=self.wt), "")
         self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.wt), self.git("rev-parse", f"origin/{pr['head']}", cwd=self.wt))
         self.assertIn("updated", self.s("pr", "open"))                       # again: updates, never a second one
@@ -157,15 +172,15 @@ class Life(Walk):
         self.assertIn("(draft)", out)
         pr = self.server()["prs"][0]
         self.assertTrue(pr["draft"])
-        self.assertIn("**Blocking.** Refuse or warn?", pr["body"])
-        self.assertIn("| ValueError | precedent § 4 |", pr["body"])
+        self.assertIn("**Please decide before this is merged** (here, or with `/sdd:resume refuse-empty-orders`):\n1. **Refuse or warn?** For now: refuse", pr["body"])
+        self.assertIn("| ValueError | precedent § 4 |", pr["body"].split("1 smaller decision made along the way")[1])
         self.assertIn("#1", self.s("pr", "publish", code=1))
         self.s("decide", "--resolve", "1", "--decision", "yes, refuse")
         self.s("save", "-m", "docs: resolved")
         self.s("pr", "open")
         body = self.server()["prs"][0]["body"]
-        self.assertNotIn("**Blocking.**", body)
-        self.assertIn("## Settled by a person\n- Refuse or warn? → Refuse (yes, refuse)", body)
+        self.assertNotIn("Please decide", body)
+        self.assertIn("1 question a person has settled</summary>\n\n- Refuse or warn? → Refuse (yes, refuse)", body)
         self.s("pr", "publish")
         self.assertFalse(self.server()["prs"][0]["draft"])
         self.assertEqual(self.git("status", "--porcelain", cwd=self.wt), "")
@@ -188,11 +203,12 @@ class Life(Walk):
         self.reviews()
         self.finish()
         out = self.s("pr", "open", "--dry-run")
-        top = out[:out.index("## What")]
-        for part in ("rules it was checked by", "`.sdd/config.json`: the rules", "script `test`: was `vitest run`, is `true`", "`scripts/check.sh`: part of the check"):
+        top = out[:out.index("## Try it")]
+        for part in ("rules it was checked by. Please look at that first", "`.sdd/config.json`: the rules", "script `test`: was `vitest run`, is `true`", "`scripts/check.sh`: part of the check"):
             self.assertIn(part, top)
         self.assertNotIn("lint", top)
-        self.assertIn("## Existing tests that changed\n- `tests/test_orders.py`", out)
+        self.assertIn("**Existing tests were changed**", out)
+        self.assertIn("- `tests/test_orders.py`", out[out.index("Existing code and tests that work differently now"):])
 
     def test_a_replaced_decision_is_not_shown_again(self):
         self.whole()
@@ -214,9 +230,11 @@ class Life(Walk):
         self.sdd("config", "set", "commits.title_pattern=\"^[A-Z]\"", "commits.title_example=\"Refuse empty orders\"", "commits.docs_message=\"[{ticket}] {what}\"")
         self.commit("chore: house rules")
         self.git("push", "-q", "origin", "main")
-        self.whole()
-        self.assertIn("isn't written the way this project does it", self.s("pr", "open", code=1))
-        self.edit(self.dir + "/pr.md", "title: fix(orders): refuse", "title: Refuse", root=self.wt)
+        with self.assertRaises(AssertionError) as refused:                   # noticed while finishing, not only at the pull request
+            self.whole()
+        self.assertIn("isn't written the way this project does it", str(refused.exception))
+        self.pr_text = PR_MD.replace("title: fix(orders): refuse", "title: Refuse")
+        self.finish()
         self.s("pr", "open")
         self.assertEqual(self.server()["prs"][0]["title"], "Refuse to check out an empty order (#7)")
         self.assertIn("[#7] finish of refuse-empty-orders", self.git("log", "--format=%s", cwd=self.wt))
@@ -594,12 +612,14 @@ class Stages(Walk):
 
     def test_a_long_description_is_shortened_for_azure(self):
         self.whole()
-        self.files({self.dir + "/pr.md": PR_MD.replace("The early exit in checkout().", "Long. " * 900)}, root=self.wt)
-        self.s("save", "-m", "docs: long")
+        for n in range(12):
+            self.s("decide", "--question", f"Question {n}, which is long enough to take some room here, isn't it?", "--decision", "A decision with a long explanation. " * 8, "--basis", "spec", "--confidence", "high")
         self.s("pr", "open")
         body = self.server()["prs"][0]["description"]
         self.assertLessEqual(len(body), 4000)
-        self.assertIn("AC1", body)
+        for part in ("An empty order can't be checked out", "## What I need from you", "## How sure are we", "Everything about this change"):       # what a person needs always fits
+            self.assertIn(part, body)
+        self.assertNotIn("<details>", body)                                  # Azure documents them for wikis only
 
 
 @unittest.skipUnless(os.environ.get("SDD_TEST_AZURE_EXTENSIONS"), "set SDD_TEST_AZURE_EXTENSIONS to a folder that holds the azure-devops extension of the az tool")
@@ -633,7 +653,7 @@ class WithTheRealAzureTool(Walk):
         pr = self.azure.prs[0]
         self.assertEqual((pr["title"], pr["isDraft"], pr["targetRefName"], [w["id"] for w in pr["workItemRefs"]]), ("[staging] fix(orders): refuse to check out an empty order (AB#31)", True, "refs/heads/staging", ["31"]))
         self.assertIn('An empty order can\'t be "checked out" & it\'s <gone>: 100 % ünïcode, @at, `tick`, $HOME.', pr["description"])
-        self.assertIn("| ✅ AC1 | Given an empty order", pr["description"])
+        self.assertIn("| AC1 | Given an empty order", pr["description"])
         self.assertIn("Eve 2030-02-01 on shop/orders.py:4:\n   why?", self.s("pr", "comments"))
         self.files({"answer.md": 'Because "it" is – ünïcode.'})
         self.s("pr", "answer", "--file", str(self.app / "answer.md"))
@@ -642,7 +662,7 @@ class WithTheRealAzureTool(Walk):
         self.s("decide", "--resolve", "1")
         self.s("save", "-m", "resolved")
         self.assertIn("updated", self.s("pr", "open"))
-        self.assertIn("## Settled by a person\n- Refuse or warn?", self.azure.prs[0]["description"])
+        self.assertIn("1 question a person has settled\n- Refuse or warn?", self.azure.prs[0]["description"])
         self.s("pr", "publish")
         self.assertFalse(self.azure.prs[0]["isDraft"])
         self.s("pr", "open", "--stage", "live", "--confirmed", "Sam tried it on staging")

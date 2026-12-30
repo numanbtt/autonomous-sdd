@@ -13,7 +13,7 @@ from ..core import SddError
 
 
 NOT_YET = "[do not merge yet] "
-ANSWER = "<!-- answered with sdd -->"     # marks our own comments, so the next round of comments starts after them
+ANSWER = "<!-- generated answer -->"     # marks our own comments, so the next round of comments starts after them
 
 
 @contextmanager
@@ -35,6 +35,7 @@ def text_files(**parts):
 class Host:
     limit = 60000          # characters a description may have
     needs = None           # command-line tool
+    folds = True           # shows <details> as a section people can open
 
     def __init__(self, repo):
         self.repo, self.cfg = repo, repo.cfg["host"]
@@ -165,6 +166,7 @@ class GitHub(Host):
 
 class AzureRepos(Host):
     needs, limit = "az", 4000
+    folds = False          # Microsoft documents that for wikis only
 
     def az(self, *args, what="Azure DevOps"):
         out = call(self.repo, "az", [*args, "--org", self.cfg["org_url"], "--detect", "false", "-o", "json"], what)

@@ -18,6 +18,8 @@ If nothing settles it, take the most careful option that can be undone: behaviou
 `sdd decide --question "…" --decision "…" --basis "<file § section, or path#name>" --confidence high|medium|low --if-wrong "<which file or criterion to change>" [--blocking]`
 Without `--basis`, or with low confidence, it is blocking automatically. If a later decision replaces an earlier one: `--replaces N`; it stays blocking if that one was.
 
+A blocking decision is put to a person in the pull request, who has to answer it without opening a file: question and decision in one plain sentence each, no ids. The background belongs in `--basis`.
+
 Record what the person asking for this could have wanted differently: what users see, what is stored, what is refused, what is left out. They read each one in the pull request. Don't record how you followed the process, which document you updated, or names and places that follow precedent.
 
 **Approval becomes a check.** Go through your own result against the list in the text above, fix what doesn't hold, then close the step. `sdd step done` refuses what isn't finished.

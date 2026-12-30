@@ -2,16 +2,7 @@
 
 A Claude Code plugin for spec-driven development (SDD): it takes a ticket to a pull request, in the style of your codebase. A person reviews and merges.
 
-```mermaid
-flowchart LR
-  T[Ticket] --> S{Size and risk}
-  S -->|tiny| B
-  S -->|small| W[Tests first]
-  S -->|medium, large| P[Spec and design] --> W
-  W --> B[Build] --> R[Fresh-eyes reviews] --> F[Prove, document] --> PR[Pull request]
-  PR --> H((A person merges))
-  F -.->|what was learned| S
-```
+[![From ticket to pull request: setup once per repository; then for every ticket start, work, hand over and learn, with the places where a person decides](docs/images/sdd-flow.png)](docs/images/sdd-flow.svg)
 
 ## Install
 
@@ -40,6 +31,7 @@ Open Claude Code in your repository.
 | `/sdd:autopilot <ticket or request>` | the whole way to a pull request |
 | `/sdd:task` → `spec` → `design` → `develop` → `review` → `finish` | the same way, one step at a time, with your approval in between |
 | `/sdd:resume [task]` | continue, answer open decisions, work in review comments |
+| `/sdd:pr-description [pull request]` | write or rewrite any pull request text so that a person can take it in within a minute |
 | `/sdd:docs <document>` | refresh one project document from the code |
 | `/sdd:calibrate` | every five tasks: improve the rules from what happened |
 | "run sdd clean" | remove the folders of merged tasks |
@@ -51,6 +43,7 @@ Open Claude Code in your repository.
 - **Rules are programs, not requests.** Whether a check passed, a review is complete or a push is allowed is decided by a small command-line tool, not by a model's word for it.
 - **Nobody checks their own work.** One agent writes the tests from the criteria before the code exists, another builds, others review. Each starts fresh.
 - **Lost behaviour is hunted down.** Reviewers get a list of every place where existing code was removed or changed, and must account for each one.
+- **Pull requests are written for people.** What is different, what you are asked, how to try it, where to look, how sure we are: about 300 words at most, the rest is folded away.
 - **Decisions are visible.** What an agent decided alone is listed in the pull request with its reason. If a person has to confirm it, the pull request stays a draft.
 
 ## What it never does

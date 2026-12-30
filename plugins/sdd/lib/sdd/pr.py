@@ -71,8 +71,8 @@ def unreadable(own):
     if len(re.findall(r"^\s*[-*] ", own.get("look closely at", ""), re.M)) > 4:
         out.append("\"Look closely at\" names more than four places, so none of them stands out")
     total = sum(words(own.get(k, "")) for k in SEEN)
-    if total > 300:
-        out.append(f"together these parts have {total} words; 300 is the most. Cut what nobody would miss")
+    if total > 220:
+        out.append(f"together these parts have {total} words; 220 is the most, because questions and results are added. Cut what nobody would miss")
     return out
 
 

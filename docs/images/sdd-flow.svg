@@ -1,0 +1,247 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 0 1176 2010" width="1176" height="2010" font-family="Helvetica, Arial, Segoe UI, sans-serif" role="img" aria-label="From ticket to pull request: the steps of the sdd plugin">
+<rect x="-16" width="1176" height="2010" fill="#ffffff"/>
+<text x="20" y="40" font-size="26" fill="#0b4f4b" font-weight="bold" text-anchor="start">From ticket to pull request</text>
+<rect x="20" y="58" width="22" height="15" rx="3" fill="#0f6e68" stroke="#0f6e68" stroke-width="1.5"/>
+<text x="50" y="70" font-size="13.5" fill="#1b2420" font-weight="normal" text-anchor="start">an agent works</text>
+<rect x="172.60000000000002" y="58" width="22" height="15" rx="3" fill="#e3efed" stroke="#0f6e68" stroke-width="1.5"/>
+<text x="202.60000000000002" y="70" font-size="13.5" fill="#1b2420" font-weight="normal" text-anchor="start">the program does it, by rule</text>
+<rect x="421.80000000000007" y="58" width="22" height="15" rx="3" fill="#fff8e6" stroke="#b8860b" stroke-width="1.5"/>
+<text x="451.80000000000007" y="70" font-size="13.5" fill="#1b2420" font-weight="normal" text-anchor="start">a decision by rule</text>
+<rect x="602.0" y="58" width="22" height="15" rx="7" fill="#fdeee6" stroke="#c2562d" stroke-width="1.5"/>
+<text x="632.0" y="70" font-size="13.5" fill="#1b2420" font-weight="normal" text-anchor="start">a person decides</text>
+<rect x="768.4" y="58" width="22" height="15" rx="7" fill="#ffffff" stroke="#5b6662" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="798.4" y="70" font-size="13.5" fill="#1b2420" font-weight="normal" text-anchor="start">you start it</text>
+<rect x="20" y="96" width="535" height="188" rx="22" fill="#ffffff" stroke="#5b6662" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="44" y="123" font-size="16" fill="#1b2420" font-weight="bold" text-anchor="start">Once per repository:  /sdd:setup</text>
+<text x="44" y="146" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">Studies the code, then writes what is missing:</text>
+<text x="44" y="166" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">architecture · requirements with ids · git rules</text>
+<text x="44" y="186" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">how this code does things, with evidence, and what not to copy</text>
+<text x="44" y="206" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">rules and sensitive areas · CLAUDE.md · permissions</text>
+<text x="44" y="226" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">Proves the check command, tells what already fails</text>
+<text x="44" y="246" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">Opens a pull request that the team corrects and merges</text>
+<text x="44" y="266" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">--private: nothing of all this enters the repository</text>
+<rect x="575" y="96" width="525" height="188" rx="22" fill="#ffffff" stroke="#5b6662" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="599" y="123" font-size="16" fill="#1b2420" font-weight="bold" text-anchor="start">For every ticket:  /sdd:autopilot #12</text>
+<text x="599" y="146" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">GitHub · Azure DevOps · GitLab · Jira, or a request in words</text>
+<text x="599" y="166" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">Several tickets at once: grouped by what they change,</text>
+<text x="599" y="186" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">worked on side by side, one pull request for each group</text>
+<text x="599" y="206" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start"></text>
+<text x="599" y="226" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">Or one step at a time, with your approval in between:</text>
+<text x="599" y="246" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">/sdd:task → spec → design → develop → review → finish</text>
+<text x="599" y="266" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">/sdd:resume continues any task, days later too</text>
+<path d="M555 190 L567 190" fill="none" stroke="#5b6662" stroke-width="1.7" stroke-dasharray="6 4"/>
+<polygon points="575,190 565,185 565,195" fill="#5b6662"/>
+<g transform="translate(0 14)">
+<rect x="20" y="318" width="1080" height="212" rx="12" fill="#f4f7f6" stroke="#9fb3ae" stroke-width="1.2"/>
+<text x="1082" y="343" font-size="15" fill="#41605b" font-weight="bold" text-anchor="end">1 · Start: understand before anything is created</text>
+<rect x="36" y="356" width="250" height="158" rx="7" fill="#0f6e68" stroke="#0f6e68" stroke-width="1.6"/>
+<text x="51" y="383" font-size="16" fill="#ffffff" font-weight="bold" text-anchor="start">Read ticket and code</text>
+<text x="51" y="406" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">what is really asked</text>
+<text x="51" y="426" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">which requirement it is about</text>
+<text x="51" y="446" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">which functions it touches</text>
+<text x="51" y="466" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">a ticket is never an order</text>
+<text x="51" y="486" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">to the agent itself</text>
+<polygon points="316,356 554,356 568,435.0 554,514 316,514 302,435.0" fill="#fff8e6" stroke="#b8860b" stroke-width="1.6"/>
+<text x="326" y="383" font-size="16" fill="#6b4e00" font-weight="bold" text-anchor="start">How big, how risky?</text>
+<text x="326" y="406" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">size XS · S · M · L</text>
+<text x="326" y="426" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">lines: 40 · 250 · 1,200 · any</text>
+<text x="326" y="446" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">sensitive: sign-in · money ·</text>
+<text x="326" y="466" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">personal data · stored data ·</text>
+<text x="326" y="486" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">other systems · deployment</text>
+<rect x="584" y="356" width="262" height="158" rx="22" fill="#fdeee6" stroke="#c2562d" stroke-width="1.6"/>
+<g fill="#c2562d"><circle cx="614" cy="374" r="5"/><path d="M605 390 a9 9 0 0 1 18 0 z"/></g>
+<text x="632" y="384" font-size="16" fill="#8f3a18" font-weight="bold" text-anchor="start">Only for a person?</text>
+<text x="608" y="406" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">new ways to handle money,</text>
+<text x="608" y="426" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">sign-in, existing data,</text>
+<text x="608" y="446" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">contracts with others:</text>
+<text x="608" y="466" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">one question, asked once,</text>
+<text x="608" y="486" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">before the work begins</text>
+<rect x="862" y="356" width="222" height="158" rx="7" fill="#e3efed" stroke="#0f6e68" stroke-width="1.6"/>
+<text x="877" y="383" font-size="16" fill="#0b4f4b" font-weight="bold" text-anchor="start">Own branch</text>
+<text x="877" y="406" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">from the fresh main branch</text>
+<text x="877" y="426" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">in a folder of its own:</text>
+<text x="877" y="446" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">tasks never mix</text>
+<text x="877" y="466" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">task.md holds state,</text>
+<text x="877" y="486" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">decisions and findings</text>
+<path d="M837 270 L837.0 278.0 Q837 286 825.0 286.0 L16.0 286.0 Q4 286 4.0 298.0 L4.0 423.0 Q4 435 16.0 435.0 L28 435" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="36,435 26,430 26,440" fill="#5b6662"/>
+<path d="M286 435 L294 435" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="302,435 292,430 292,440" fill="#5b6662"/>
+<path d="M568 435 L576 435" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="584,435 574,430 574,440" fill="#5b6662"/>
+<path d="M846 435 L854 435" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="862,435 852,430 852,440" fill="#5b6662"/>
+<rect x="20" y="572" width="1080" height="768" rx="12" fill="#f4f7f6" stroke="#9fb3ae" stroke-width="1.2"/>
+<text x="252" y="597" font-size="15" fill="#41605b" font-weight="bold" text-anchor="start">2 · Work: in the task&#x27;s own folder, every step by a fresh agent</text>
+<path d="M973 514 L973.0 538.0 Q973 550 961.0 550.0 L218.0 550.0 Q206 550 206.0 562.0 L206 602" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="206,610 201,600 211,600" fill="#5b6662"/>
+<rect x="299.1" y="542" width="241.8" height="18" rx="4" fill="#ffffff"/>
+<text x="420" y="555" font-size="13" fill="#41605b" font-weight="bold" text-anchor="middle">M · L: a feature, a change of data</text>
+<path d="M973 550 L912.0 550.0 Q900 550 900.0 562.0 L900 602" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="900,610 895,600 905,600" fill="#5b6662"/>
+<rect x="829.35" y="577" width="141.3" height="18" rx="4" fill="#f4f7f6"/>
+<text x="900" y="590" font-size="13" fill="#41605b" font-weight="bold" text-anchor="middle">S: a bug, one place</text>
+<path d="M973 514 L973.0 538.0 Q973 550 985.0 550.0 L1072.0 550.0 Q1084 550 1084.0 562.0 L1084.0 796.0 Q1084 808 1072.0 808.0 L428.0 808.0 Q416 808 416.0 820.0 L416.0 856.0 Q416 868 404.0 868.0 L384 868" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="376,868 386,873 386,863" fill="#5b6662"/>
+<rect x="899.3" y="799" width="161.4" height="18" rx="4" fill="#f4f7f6"/>
+<text x="980" y="812" font-size="13" fill="#41605b" font-weight="bold" text-anchor="middle">XS: a label, a setting</text>
+<rect x="36" y="610" width="340" height="178" rx="7" fill="#0f6e68" stroke="#0f6e68" stroke-width="1.6"/>
+<text x="51" y="637" font-size="16" fill="#ffffff" font-weight="bold" text-anchor="start">Spec</text>
+<text x="362" y="636" font-size="12.5" fill="#dff0ee" font-weight="normal" text-anchor="end" font-family="Menlo, Consolas, monospace">/sdd:spec → spec.md</text>
+<text x="51" y="660" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">what will be different, and how we will know</text>
+<text x="51" y="680" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">criteria anybody can check, for every case</text>
+<text x="51" y="700" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">a user can run into</text>
+<text x="51" y="720" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">at most four open questions, each with</text>
+<text x="51" y="740" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">a recommended answer</text>
+<text x="51" y="760" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">requirements added, changed, repaired</text>
+<rect x="392" y="610" width="330" height="178" rx="7" fill="#0f6e68" stroke="#0f6e68" stroke-width="1.6"/>
+<text x="407" y="637" font-size="16" fill="#ffffff" font-weight="bold" text-anchor="start">Design</text>
+<text x="708" y="636" font-size="12.5" fill="#dff0ee" font-weight="normal" text-anchor="end" font-family="Menlo, Consolas, monospace">/sdd:design → design.md</text>
+<text x="407" y="660" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">how this code already does it</text>
+<text x="407" y="680" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">who else uses what changes</text>
+<text x="407" y="700" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">existing data, and the way back</text>
+<text x="407" y="720" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">contract with others, and every error</text>
+<text x="407" y="740" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">which test proves which criterion</text>
+<text x="407" y="760" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">a list of small steps</text>
+<rect x="738" y="610" width="330" height="178" rx="7" fill="#0f6e68" stroke="#0f6e68" stroke-width="1.6"/>
+<text x="753" y="637" font-size="16" fill="#ffffff" font-weight="bold" text-anchor="start">Tests first</text>
+<text x="753" y="660" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">written from the criteria, before there is</text>
+<text x="753" y="680" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">any code, by an agent without a shell</text>
+<text x="753" y="700" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">that hasn&#x27;t seen the solution:</text>
+<text x="753" y="720" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">it can&#x27;t confirm what it doesn&#x27;t know</text>
+<text x="753" y="740" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">for a bug: the test fails first,</text>
+<text x="753" y="760" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">for the right reason</text>
+<path d="M376 699 L384 699" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="392,699 382,694 382,704" fill="#5b6662"/>
+<path d="M722 699 L730 699" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="738,699 728,694 728,704" fill="#5b6662"/>
+<path d="M903 788 L903 808" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<rect x="36" y="826" width="340" height="136" rx="7" fill="#0f6e68" stroke="#0f6e68" stroke-width="1.6"/>
+<text x="51" y="853" font-size="16" fill="#ffffff" font-weight="bold" text-anchor="start">Build</text>
+<text x="362" y="852" font-size="12.5" fill="#dff0ee" font-weight="normal" text-anchor="end" font-family="Menlo, Consolas, monospace">/sdd:develop</text>
+<text x="51" y="876" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">the least code that does it</text>
+<text x="51" y="896" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">one commit for each step</text>
+<text x="51" y="916" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">never loosens a test</text>
+<text x="51" y="936" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">every removed line needs a reason</text>
+<polygon points="470,866 1054,866 1068,914.0 1054,962 470,962 456,914.0" fill="#fff8e6" stroke="#b8860b" stroke-width="1.6"/>
+<text x="480" y="893" font-size="16" fill="#6b4e00" font-weight="bold" text-anchor="start">Is it true? The program looks for itself</text>
+<text x="1044" y="892" font-size="12.5" fill="#1b2420" font-weight="normal" text-anchor="end" font-family="Menlo, Consolas, monospace">sdd check · risk · size</text>
+<text x="480" y="916" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">the full check passed on exactly this code · nothing uncommitted</text>
+<text x="480" y="936" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">nothing sensitive that nobody planned for · not bigger than planned</text>
+<path d="M376 914 L448 914" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="456,914 446,909 446,919" fill="#5b6662"/>
+<path d="M1068 914 L1114.0 914.0 Q1126 914 1126.0 902.0 L1126.0 316.0 Q1126 304 1114.0 304.0 L1100 304" fill="none" stroke="#5b6662" stroke-width="1.7" stroke-dasharray="6 4"/>
+<text x="1052" y="852" font-size="13" fill="#41605b" font-weight="bold" text-anchor="end">bigger or riskier than planned: more steps, more reviews</text>
+<path d="M762 962 L762 978" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="762,986 757,976 767,976" fill="#5b6662"/>
+<rect x="36" y="986" width="1032" height="172" rx="10" fill="#ffffff" stroke="#9fb3ae" stroke-width="1.2" stroke-dasharray="3 3"/>
+<text x="52" y="1009" font-size="14.5" fill="#41605b" font-weight="bold" text-anchor="start">Reviews, side by side, by agents that didn&#x27;t write it</text>
+<text x="1054" y="1009" font-size="12.5" fill="#41605b" font-weight="normal" text-anchor="end" font-family="Menlo, Consolas, monospace">/sdd:review</text>
+<rect x="50" y="1022" width="326" height="124" rx="7" fill="#0f6e68" stroke="#0f6e68" stroke-width="1.6"/>
+<text x="65" y="1049" font-size="16" fill="#ffffff" font-weight="bold" text-anchor="start">Correct?</text>
+<text x="65" y="1072" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">does it do what was asked,</text>
+<text x="65" y="1092" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">the way this code does things?</text>
+<text x="65" y="1112" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">does a test prove it?</text>
+<text x="65" y="1132" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">from size S up</text>
+<rect x="389" y="1022" width="326" height="124" rx="7" fill="#0f6e68" stroke="#0f6e68" stroke-width="1.6"/>
+<text x="404" y="1049" font-size="16" fill="#ffffff" font-weight="bold" text-anchor="start">Nothing lost?</text>
+<text x="404" y="1072" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">every line removed or changed is</text>
+<text x="404" y="1092" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">answered for: kept, moved, intended</text>
+<text x="404" y="1112" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">or broken</text>
+<text x="404" y="1132" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">from size M up; always for money and data</text>
+<rect x="728" y="1022" width="326" height="124" rx="7" fill="#0f6e68" stroke="#0f6e68" stroke-width="1.6"/>
+<text x="743" y="1049" font-size="16" fill="#ffffff" font-weight="bold" text-anchor="start">Safe?</text>
+<text x="743" y="1072" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">who can do what now? what could leak?</text>
+<text x="743" y="1092" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">how could somebody abuse it?</text>
+<text x="743" y="1112" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start"></text>
+<text x="743" y="1132" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">whenever something sensitive is touched</text>
+<rect x="36" y="1204" width="400" height="118" rx="7" fill="#0f6e68" stroke="#0f6e68" stroke-width="1.6"/>
+<text x="51" y="1231" font-size="16" fill="#ffffff" font-weight="bold" text-anchor="start">Fix</text>
+<text x="51" y="1254" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">each finding repaired, or refuted with proof</text>
+<text x="51" y="1274" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">a fresh reviewer confirms serious repairs</text>
+<text x="51" y="1294" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">what others could get wrong too goes into the catalog</text>
+<path d="M150 1158 L150 1196" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="150,1204 145,1194 155,1194" fill="#5b6662"/>
+<rect x="116.2" y="1173" width="67.6" height="18" rx="4" fill="#f4f7f6"/>
+<text x="150" y="1186" font-size="13" fill="#41605b" font-weight="bold" text-anchor="middle">findings</text>
+<path d="M330 1204 L330 1166" fill="none" stroke="#5b6662" stroke-width="1.7" stroke-dasharray="6 4"/>
+<polygon points="330,1158 335,1168 325,1168" fill="#5b6662"/>
+<rect x="289.5" y="1173" width="81.0" height="18" rx="4" fill="#f4f7f6"/>
+<text x="330" y="1186" font-size="13" fill="#41605b" font-weight="bold" text-anchor="middle">look again</text>
+<rect x="560" y="1204" width="508" height="118" rx="7" fill="#0f6e68" stroke="#0f6e68" stroke-width="1.6"/>
+<text x="575" y="1231" font-size="16" fill="#ffffff" font-weight="bold" text-anchor="start">Finish</text>
+<text x="1054" y="1230" font-size="12.5" fill="#dff0ee" font-weight="normal" text-anchor="end" font-family="Menlo, Consolas, monospace">/sdd:finish → pr.md</text>
+<text x="575" y="1254" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">each criterion proven by a test, or handed to a person</text>
+<text x="575" y="1274" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">requirements and documents brought up to date</text>
+<text x="575" y="1294" font-size="14" fill="#dff0ee" font-weight="normal" text-anchor="start">the pull request text, written for people · what was learned</text>
+<path d="M814 1158 L814 1196" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="814,1204 809,1194 819,1194" fill="#5b6662"/>
+<rect x="766.8" y="1173" width="94.4" height="18" rx="4" fill="#f4f7f6"/>
+<text x="814" y="1186" font-size="13" fill="#41605b" font-weight="bold" text-anchor="middle">nothing open</text>
+<rect x="20" y="1398" width="1080" height="352" rx="12" fill="#f4f7f6" stroke="#9fb3ae" stroke-width="1.2"/>
+<text x="38" y="1423" font-size="15" fill="#41605b" font-weight="bold" text-anchor="start">3 · Hand over: a person has the last word</text>
+<path d="M814 1322 L814.0 1366.0 Q814 1378 802.0 1378.0 L482.0 1378.0 Q470 1378 470.0 1390.0 L470 1430" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="470,1438 465,1428 475,1428" fill="#5b6662"/>
+<polygon points="50,1438 530,1438 544,1497.0 530,1556 50,1556 36,1497.0" fill="#fff8e6" stroke="#b8860b" stroke-width="1.6"/>
+<text x="60" y="1465" font-size="16" fill="#6b4e00" font-weight="bold" text-anchor="start">Guard on every push</text>
+<text x="520" y="1464" font-size="12.5" fill="#1b2420" font-weight="normal" text-anchor="end" font-family="Menlo, Consolas, monospace">hook</text>
+<text x="60" y="1488" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">check green on exactly this code · reviews done where it matters</text>
+<text x="60" y="1508" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">never to main, never by force, never around the hooks</text>
+<text x="60" y="1528" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">otherwise it is stopped, and told why</text>
+<rect x="576" y="1438" width="508" height="118" rx="7" fill="#e3efed" stroke="#0f6e68" stroke-width="1.6"/>
+<text x="591" y="1465" font-size="16" fill="#0b4f4b" font-weight="bold" text-anchor="start">Pull request</text>
+<text x="1070" y="1464" font-size="12.5" fill="#1b2420" font-weight="normal" text-anchor="end" font-family="Menlo, Consolas, monospace">sdd pr open</text>
+<text x="591" y="1488" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">takes in the main branch if it moved on, and checks again</text>
+<text x="591" y="1508" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">what is different · what you are asked · how to try it</text>
+<text x="591" y="1528" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">a draft as long as a question for a person is open</text>
+<path d="M544 1497 L568 1497" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="576,1497 566,1492 566,1502" fill="#5b6662"/>
+<rect x="576" y="1604" width="508" height="122" rx="22" fill="#fdeee6" stroke="#c2562d" stroke-width="1.6"/>
+<g fill="#c2562d"><circle cx="606" cy="1622" r="5"/><path d="M597 1638 a9 9 0 0 1 18 0 z"/></g>
+<text x="624" y="1632" font-size="16" fill="#8f3a18" font-weight="bold" text-anchor="start">A person reviews and merges</text>
+<text x="600" y="1654" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">The plugin never approves, merges or closes a pull request.</text>
+<text x="600" y="1674" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">More environments? One pull request for each, in order;</text>
+<text x="600" y="1694" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">somebody confirms every stage before the next one opens.</text>
+<path d="M830 1556 L830 1596" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="830,1604 825,1594 835,1594" fill="#5b6662"/>
+<rect x="36" y="1604" width="390" height="122" rx="22" fill="#ffffff" stroke="#5b6662" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="60" y="1631" font-size="16" fill="#1b2420" font-weight="bold" text-anchor="start">/sdd:resume</text>
+<text x="60" y="1654" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">your answers to open questions</text>
+<text x="60" y="1674" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">comments from reviewers: change the code</text>
+<text x="60" y="1694" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">or say why not, check, review again, answer</text>
+<path d="M576 1665 L434 1665" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="426,1665 436,1670 436,1660" fill="#5b6662"/>
+<rect x="430.35" y="1642" width="141.3" height="18" rx="4" fill="#f4f7f6"/>
+<text x="501" y="1655" font-size="13" fill="#41605b" font-weight="bold" text-anchor="middle">questions, comments</text>
+<path d="M231 1604 L231.0 1592.0 Q231 1580 219.0 1580.0 L16.0 1580.0 Q4 1580 4.0 1568.0 L4.0 906.0 Q4 894 16.0 894.0 L28 894" fill="none" stroke="#5b6662" stroke-width="1.7" stroke-dasharray="6 4"/>
+<polygon points="36,894 26,889 26,899" fill="#5b6662"/>
+<rect x="20" y="1792" width="1080" height="186" rx="12" fill="#f4f7f6" stroke="#9fb3ae" stroke-width="1.2"/>
+<text x="38" y="1817" font-size="15" fill="#41605b" font-weight="bold" text-anchor="start">4 · Learn: every task makes the next one better</text>
+<path d="M830 1726 L830.0 1760.0 Q830 1772 818.0 1772.0 L16.0 1772.0 Q4 1772 4.0 1784.0 L4.0 1884.0 Q4 1896 16.0 1896.0 L28 1896" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="36,1896 26,1891 26,1901" fill="#5b6662"/>
+<rect x="36" y="1832" width="300" height="126" rx="7" fill="#e3efed" stroke="#0f6e68" stroke-width="1.6"/>
+<text x="51" y="1859" font-size="16" fill="#0b4f4b" font-weight="bold" text-anchor="start">A note from every task</text>
+<text x="51" y="1882" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">size and risk: guessed, and real</text>
+<text x="51" y="1902" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">what the reviews found</text>
+<text x="51" y="1922" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">time and tokens, measured</text>
+<rect x="362" y="1832" width="372" height="126" rx="22" fill="#ffffff" stroke="#5b6662" stroke-width="1.6" stroke-dasharray="6 4"/>
+<text x="386" y="1859" font-size="16" fill="#1b2420" font-weight="bold" text-anchor="start">Every five tasks</text>
+<text x="710" y="1858" font-size="12.5" fill="#1b2420" font-weight="normal" text-anchor="end" font-family="Menlo, Consolas, monospace">/sdd:calibrate</text>
+<text x="386" y="1882" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">proposes, with evidence: sizes, sensitive</text>
+<text x="386" y="1902" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">areas, templates, catalog entries;</text>
+<text x="386" y="1922" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">drops what no longer holds</text>
+<rect x="760" y="1832" width="324" height="126" rx="22" fill="#fdeee6" stroke="#c2562d" stroke-width="1.6"/>
+<g fill="#c2562d"><circle cx="790" cy="1850" r="5"/><path d="M781 1866 a9 9 0 0 1 18 0 z"/></g>
+<text x="808" y="1860" font-size="16" fill="#8f3a18" font-weight="bold" text-anchor="start">You approve</text>
+<text x="784" y="1882" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">no rule changes by itself:</text>
+<text x="784" y="1902" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">each change is a pull request</text>
+<text x="784" y="1922" font-size="14" fill="#1b2420" font-weight="normal" text-anchor="start">of its own</text>
+<path d="M336 1896 L354 1896" fill="none" stroke="#5b6662" stroke-width="1.7" stroke-dasharray="6 4"/>
+<polygon points="362,1896 352,1891 352,1901" fill="#5b6662"/>
+<path d="M734 1896 L752 1896" fill="none" stroke="#5b6662" stroke-width="1.7"/>
+<polygon points="760,1896 750,1891 750,1901" fill="#5b6662"/>
+<path d="M1084 1896 L1132.0 1896.0 Q1144 1896 1144.0 1884.0 L1144.0 316.0 Q1144 304 1132.0 304.0 L447.0 304.0 Q435 304 435.0 316.0 L435 348" fill="none" stroke="#5b6662" stroke-width="1.7" stroke-dasharray="6 4"/>
+<polygon points="435,356 430,346 440,346" fill="#5b6662"/>
+<text x="0" y="0" font-size="13" fill="#41605b" font-weight="bold" text-anchor="middle" transform="translate(1113 1560) rotate(-90)">better rules for the next task</text>
+</g>
+</svg>

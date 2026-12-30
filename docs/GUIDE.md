@@ -2,22 +2,7 @@
 
 ## One task
 
-```mermaid
-flowchart TD
-  A["/sdd:autopilot #12"] --> B[Read ticket and code<br/>decide size and risk]
-  B --> C{Needs a person's yes?<br/>money, sign-in, data, contracts …}
-  C -->|yes| D[One question] --> E
-  C -->|no| E[Branch + its own folder]
-  E --> F[Spec, design<br/><i>medium and large only</i>]
-  F --> G[Tests from the criteria,<br/>by an agent that hasn't seen the code]
-  G --> H[Build, one commit per step]
-  H --> I{Full check green?<br/>Size and risk as planned?}
-  I -->|no| H
-  I -->|yes| J[Reviews side by side]
-  J -->|findings| K[Fix] --> J
-  J -->|all answered| L[Prove each criterion<br/>update the documents]
-  L --> M[Pull request]
-```
+[![From ticket to pull request](images/sdd-flow.png)](images/sdd-flow.svg)
 
 Everything about a task is in `docs/features/<task>/`: `task.md` (what was asked, state, decisions), `spec.md`, `design.md`, `pr.md`. Close the terminal whenever you like; `/sdd:resume <task>` goes on from there.
 
@@ -39,6 +24,12 @@ Nobody answers questions while autopilot works, so it decides: from the spec, ea
 Go through them with `/sdd:resume <task>`. It updates the pull request, lists what you settled, and takes it out of draft. Whatever people write into the pull request, above or below the generated text, stays.
 
 If the work turns out to need something you haven't approved, such as a schema change, the task stops and says what it found.
+
+## The pull request text
+
+It is written for somebody with ten minutes who wasn't there: what is different, what you are asked, how to try it, where to look, how sure we are. A person sees about 300 words at most; the rest is folded away. The program refuses a text that is too long or speaks in internal ids.
+
+`/sdd:pr-description 42` rewrites the text of any pull request that way, also one that had nothing to do with SDD. It shows you the text before it changes anything.
 
 ## Review comments
 

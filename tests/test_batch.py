@@ -117,7 +117,7 @@ class Everything(unittest.TestCase):
                         continue
                     plain = re.sub(r"\[[^\]]*\]", "", re.sub(r"<[^<>]+>", "x", re.split(r"<<|\s{2,}[#(]", part)[0]))
                     words = [w.split("|")[0] or w for w in shlex.split(re.sub(r"(\w) \| [\w |]+", r"\1", plain).replace("done …", "done develop"))]
-                    words = [{"--resolve": "1", "--size": "S", "--type": "bug"}.get(words[i - 1], w) if i else w for i, w in enumerate(words)]
+                    words = [{"--resolve": "1", "--replaces": "1", "--size": "S", "--type": "bug"}.get(words[i - 1], w) if i else w for i, w in enumerate(words)]
                     err = StringIO()
                     try:
                         with redirect_stderr(err):

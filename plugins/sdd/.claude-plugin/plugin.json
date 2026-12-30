@@ -1,7 +1,7 @@
 {
   "name": "sdd",
   "displayName": "Autonomous SDD",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Spec-driven development from ticket to pull request: sizes each task, follows how your codebase already does things, tests before code, reviews with fresh eyes, and opens a pull request a person merges.",
   "author": {
     "name": "Numan Butt",

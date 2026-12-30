@@ -28,7 +28,7 @@ New precedent: for each concern in the design's precedent table that wasn't in t
 `sdd docs check <the documents you changed>`
 
 ## 4. Write for the person who reviews
-`pr.md` in the task's folder, from `sdd template pr`. They have ten minutes and don't know what you know. What is different after this merge, why, and where they should look twice. No list of files, no praise. The criteria, review results, decisions and links are added automatically. If this session ends pull request texts with a fixed line, add it under a last heading `## Footer`.
+`sdd guide pr-description` and follow it: `pr.md` in the task's folder, from `sdd template pr`. `sdd pr open --dry-run` shows what they will see. If this session ends pull request texts with a fixed line, add it under a last heading `## Footer`.
 
 ## 5. Record what this taught
 With a person at hand, ask: "Was there anything you had to correct?" Then `sdd learn --note "<one line: what went differently than planned, or what went smoothly>"`. Time and tokens are measured, not estimated.

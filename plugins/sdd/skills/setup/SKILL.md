@@ -52,7 +52,7 @@ Then run `sdd guide setup/config` and follow it: commands, stages, risk paths, t
 ## 8. Hand over
 Commit in pieces: the rules, then one commit per document (`docs: add the architecture document`). In private mode: `sdd save -m "set up"`.
 
-Shared mode: write the pull request text to a file outside the worktree: what this adds and why; what the team should correct (`sdd docs questions`); suspected defects found on the way, most serious first; what merging it changes for them (nothing runs by itself; `CLAUDE.md` and permissions apply to Claude Code sessions). Then `sdd init pr --body <file>`.
+Shared mode: write the pull request text to a file outside the worktree, the way `sdd guide pr-description` says: what this adds and why; what you need from the team, with the three or four questions that matter most (`sdd docs questions` has them all); suspected defects, most serious first; what merging it changes for them (nothing runs by itself; `CLAUDE.md` and permissions apply to Claude Code sessions). Then `sdd init pr --body <file>`.
 
 End with:
 - the pull request, or where the private documents are;
